@@ -7,6 +7,47 @@ import {
   reviewPresentation,
 } from "./review-model.ts";
 import { spatialSnapshot } from "./spatial.ts";
+import { presentationKey } from "./domain.ts";
+
+test("返回机房名单时即选中原设备，机构归位后才切到机房", () => {
+  const initial = createReview();
+  const device = reviewTransition(
+    reviewTransition(initial, { type: "open-resource", id: "srv-07" }),
+    { type: "open-resource", id: "srv-07" },
+  );
+  const expanded = reviewTransition(device, {
+    type: "scene",
+    action: { type: "explode", amount: 1 },
+  });
+  assert.equal(expanded.scene.level, "device");
+  const returning = reviewTransition(expanded, {
+    type: "return-room-search",
+    id: "srv-07",
+    level: "room",
+  });
+  assert.equal(returning.selectedId, "srv-07");
+  assert.equal(returning.scene.level, "rack");
+  assert.equal(returning.pendingId, "room-01");
+  assert.equal(returning.scene.explosion, 0);
+  assert.equal(returning.scene.trayExtended, false);
+  assert.equal(returning.scene.doorOpen, false);
+  assert.equal(
+    reviewTransition(returning, {
+      type: "navigation-ready",
+      key: presentationKey(expanded.scene),
+    }),
+    returning,
+  );
+  const room = reviewTransition(returning, {
+    type: "navigation-ready",
+    key: presentationKey(returning.scene),
+  });
+  assert.equal(room.pendingId, null);
+  assert.equal(room.scene.level, "room");
+  assert.equal(room.selectedId, "srv-07");
+  assert.equal(room.scene.selected, "srv-07");
+  assert.equal(room.scene.time, expanded.scene.time);
+});
 
 test("切换指标视图和回看保留选择、聚焦版本与结构姿态", () => {
   let state = reviewTransition(createReview(), {

@@ -431,7 +431,11 @@ import { ReviewTrend } from "./components/ReviewTrend";
 import { DeviceSampleSummary } from "./components/DeviceSampleSummary";
 import { InletAssessment } from "./components/InletAssessment";
 import { ReviewAnalysis } from "./components/ReviewAnalysis";
-import type { PresentationPhase, SceneFeedback } from "./mechanics";
+import {
+  phaseLabels,
+  type PresentationPhase,
+  type SceneFeedback,
+} from "./mechanics";
 import {
   activeWorkspaceEntry,
   navigationViews,
@@ -1457,11 +1461,20 @@ export function Workspace() {
       ? networkLinkId
       : null;
   const [query, setQuery] = useState("");
+  const [roomSearchReturn, setRoomSearchReturn] = useState<{
+    camera: TaskViewMemory | null;
+  } | null>(null);
+  const roomSearchReturning = !!roomSearchReturn;
+  const listLevel = roomSearchReturning ? "room" : state.level;
+  const listState = useMemo(
+    () => (listLevel === state.level ? state : { ...state, level: listLevel }),
+    [state, listLevel],
+  );
   const [rackView, setRackView] = useState<ResourceView>("installation");
   const roomPresentations = useRef<
     Partial<Record<WorkspaceView, ResourceView>>
   >({});
-  const views = navigationViews(state.level, layer);
+  const views = navigationViews(listLevel, layer);
   const [alarmQuery, setAlarmQuery] = useState("");
   const [alarmSeverity, setAlarmSeverity] = useState<AlarmSeverity>("all");
   const [alarmVisit, setAlarmVisit] = useState<
@@ -1890,13 +1903,9 @@ export function Workspace() {
     : views.includes(rackView)
       ? rackView
       : views[0];
-  const workspaceEntry = activeWorkspaceEntry(
-    state.level,
-    layer,
-    navigationView,
-  );
+  const workspaceEntry = activeWorkspaceEntry(listLevel, layer, navigationView);
   const resourcePresentations =
-    state.level === "room" && workspaceEntry.roomResources
+    listLevel === "room" && workspaceEntry.roomResources
       ? workspaceEntry.roomResources
       : views;
   const probeRosterActive =
@@ -2446,6 +2455,28 @@ export function Workspace() {
       ? feedback
       : null;
   const ready = !!currentFeedback?.settled;
+  const roomSearchReturnStatus = roomSearchReturning
+    ? state.level === "room"
+      ? "正在切回机房视角"
+      : [
+            "assembling",
+            "closing-cover",
+            "to-rack",
+            "retracting",
+            "closing",
+            "closing-rear",
+          ].includes(phase)
+        ? phaseLabels[phase]
+        : "正在归位设备"
+    : null;
+  useEffect(() => {
+    if (
+      roomSearchReturning &&
+      !review.pendingId &&
+      (state.level !== "room" || ready)
+    )
+      setRoomSearchReturn(null);
+  }, [roomSearchReturning, review.pendingId, state.level, ready]);
   // 已在本柜安装位时，可以接着打开该设备，镜头直接过渡到检视台。
   const openMountedDeviceReady =
     state.level === "rack" &&
@@ -3316,8 +3347,13 @@ export function Workspace() {
   }, [crossing, ready]);
   const unitQuery = useMemo(
     () =>
-      rackUnitQuery({ level: state.level, deviceId: state.deviceId }, query),
-    [state.level, state.deviceId, query],
+      roomSearchReturning && state.level !== "room"
+        ? null
+        : rackUnitQuery(
+            { level: state.level, deviceId: state.deviceId },
+            query,
+          ),
+    [state.level, state.deviceId, query, roomSearchReturning],
   );
   const spaceRange = useMemo(
     () =>
@@ -3495,8 +3531,25 @@ export function Workspace() {
     filter: ResourceFilter;
     inspector: boolean;
     scroll: number;
+    camera?: TaskViewMemory | null;
   } | null>(null);
   const roomSearchFocus = useRef<typeof roomSearchOrigin.current>(null);
+  const listUnitQuery =
+    state === listState ? unitQuery : rackUnitQuery(listState, query);
+  const listBlanking =
+    state === listState
+      ? blanking
+      : filter === "all" && !onlyAlarms
+        ? listUnitQuery?.blanking
+        : undefined;
+  const listRows =
+    state === listState
+      ? rows
+      : visibleResourceRows(
+          findResources(listState, query, filter, listUnitQuery),
+          spatial.readings,
+          onlyAlarms,
+        );
   const [rackDeviceVisit, setRackDeviceVisit] = useState<{
     id: string;
     camera: TaskViewMemory | null;
@@ -3575,19 +3628,28 @@ export function Workspace() {
     review.pendingId,
     selected,
   ]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const origin = roomSearchFocus.current;
-    if (!origin || !nav || !ready || selected !== origin.id) return;
+    if (
+      !origin ||
+      !nav ||
+      (!ready && !roomSearchReturning) ||
+      selected !== origin.id
+    )
+      return;
     const row = navigationRef.current?.querySelector<HTMLButtonElement>(
       ".study-resource.selected .study-resource-text",
     );
     if (row?.getClientRects().length) {
       const list = row.closest<HTMLElement>(".study-resource-list");
-      roomSearchFocus.current = null;
-      row.focus({ preventScroll: true });
       if (list) list.scrollTop = origin.scroll;
+      row.focus({ preventScroll: true });
+      roomSearchFocus.current = null;
+    } else if (roomSearchReturning) {
+      resourceSearch.current?.focus({ preventScroll: true });
+      roomSearchFocus.current = null;
     }
-  }, [selected, nav, ready, query, filter, layoutRestore]);
+  }, [selected, nav, ready, query, filter, layoutRestore, roomSearchReturning]);
   const compactServer =
     state.level === "device" &&
     modelForDevice(state.deviceId).id === "server-1u";
@@ -3598,17 +3660,17 @@ export function Workspace() {
       selected === "drives-01" ||
       !!compactBayForPart(selected));
   const browsingParts =
-    state.level === "device" && !query.trim() && filter === "all";
+    listLevel === "device" && !query.trim() && filter === "all";
   const visibleRows = browsingParts
-    ? rows
+    ? listRows
         .filter((row) => !row.parent)
         .flatMap((row) => [
           row,
           ...(expanded.includes(row.id)
-            ? rows.filter((child) => child.parent === row.id)
+            ? listRows.filter((child) => child.parent === row.id)
             : []),
         ])
-    : rows;
+    : listRows;
   const coolingHistories = useMemo(
     () => (coolingFacility ? reviewCoolingHistories() : null),
     [coolingFacility],
@@ -3732,6 +3794,7 @@ export function Workspace() {
           query,
           filter,
           inspector,
+          camera: captureTaskView.current?.("room") ?? null,
           scroll:
             navigationRef.current?.querySelector(".study-resource-list")
               ?.scrollTop ?? 0,
@@ -3761,8 +3824,29 @@ export function Workspace() {
     dispatch({ type: "rear-door", open: origin.rearDoorOpen });
     control({ type: "pick", id: origin.id });
   }, [rackDeviceVisit, nav, control, dispatch]);
+  const returnRoomSearch = () => {
+    const origin = roomSearchOrigin.current;
+    if (!origin || review.pendingId || review.pendingEndpoint) return;
+    roomSearchOrigin.current = null;
+    roomSearchFocus.current = origin;
+    inspectionFocus.current = null;
+    skipNavigationSearch.current = !nav;
+    setRoomSearchReturn({
+      camera: origin.camera ? { ...origin.camera, direct: true } : null,
+    });
+    setQuery(origin.query);
+    setFilter(origin.filter);
+    setRackView("list");
+    setNav(true);
+    setInspector(
+      origin.inspector && !matchMedia("(max-width: 1099px)").matches,
+    );
+    control({ type: "analysis", value: false });
+    control({ type: "return-room-search", id: origin.id, level: "room" });
+  };
   const selectObject = useCallback(
     (id: string, enter = false) => {
+      if (roomSearchReturning) return;
       if (
         enter &&
         state.level === "device" &&
@@ -3840,6 +3924,7 @@ export function Workspace() {
       state.deviceId,
       state.doorOpen,
       state.rearDoorOpen,
+      roomSearchReturning,
       rackView,
       navigationView,
       nav,
@@ -3889,6 +3974,7 @@ export function Workspace() {
       showDetails = true,
     } = {},
   ) => {
+    if (roomSearchReturning) return;
     rememberInspectionFocus(showDetails);
     setAirflowVisit(null);
     setNetworkLinkId((current) =>
@@ -5420,11 +5506,20 @@ export function Workspace() {
   useEffect(() => {
     if (
       (review.pendingId || review.pendingEndpoint) &&
-      feedback?.settled &&
+      (feedback?.settled ||
+        (roomSearchReturning &&
+          review.pendingId === "room-01" &&
+          feedback?.structureSettled)) &&
       feedback.key === presentationKey(state)
     )
       control({ type: "navigation-ready", key: feedback.key });
-  }, [review.pendingId, review.pendingEndpoint, feedback, state]);
+  }, [
+    review.pendingId,
+    review.pendingEndpoint,
+    feedback,
+    state,
+    roomSearchReturning,
+  ]);
   useEffect(() => {
     if (!state.playing) return;
     const timer = setInterval(() => {
@@ -5483,7 +5578,7 @@ export function Workspace() {
           collapseNavigation();
         else if (review.analysis) returnToDetails();
         else if (inspector) collapseInspector();
-        else dispatch({ type: "back" });
+        else if (!roomSearchReturning) dispatch({ type: "back" });
       }
       if (
         target?.closest(
@@ -5491,7 +5586,7 @@ export function Workspace() {
         )
       )
         return;
-      if (event.key.toLowerCase() === "f") {
+      if (!roomSearchReturning && event.key.toLowerCase() === "f") {
         control({ type: "focus-resource", id: selected });
       }
     };
@@ -5509,6 +5604,7 @@ export function Workspace() {
     collapseNavigation,
     campusScope,
     cancelCampusNavigation,
+    roomSearchReturning,
   ]);
   const load = (next: WorkspaceShot) => {
     cancelCampusNavigation();
@@ -5517,6 +5613,7 @@ export function Workspace() {
     setReturningFromAirflow(false);
     roomSearchOrigin.current = null;
     roomSearchFocus.current = null;
+    setRoomSearchReturn(null);
     roomResourceScroll.current = 0;
     setSmokeVisit(null);
     setSmokeReturning(false);
@@ -5662,20 +5759,20 @@ export function Workspace() {
       setNav(false);
     control({ type: "workspace-shot", shot: next });
   };
-  const groupOf = (row: (typeof rows)[number]) =>
+  const groupOf = (row: (typeof listRows)[number]) =>
     browsingParts
       ? (row.group ?? "其他部件")
-      : state.level === "room" && !query.trim() && filter === "all"
+      : listLevel === "room" && !query.trim() && filter === "all"
         ? row.kind === "rack"
           ? `${row.name[0]} 排机柜`
           : (row.group ?? "机房设施")
-        : state.level === "rack" && !query.trim() && filter === "all"
+        : listLevel === "rack" && !query.trim() && filter === "all"
           ? pduById(row.id)
             ? "供电附件 · 后置 0U"
             : `${rackForDevice(state.deviceId).name} · 设备`
           : "搜索结果";
-  const groups = [...new Set(rows.map(groupOf))].sort((a, b) =>
-    state.level === "device"
+  const groups = [...new Set(listRows.map(groupOf))].sort((a, b) =>
+    listLevel === "device"
       ? componentGroups.indexOf(a) - componentGroups.indexOf(b)
       : 0,
   );
@@ -6545,9 +6642,9 @@ export function Workspace() {
     taskReturns.push({
       group: "机房名单往返",
       label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.current.id)!.name}`,
-      disabled: !!review.pendingId,
+      disabled: !!review.pendingId || !!review.pendingEndpoint,
       escapeReturns: true,
-      onReturn: () => selectObject("room-01", true),
+      onReturn: returnRoomSearch,
     });
   }
   if (state.level === "device" && rackDeviceVisit?.id === state.deviceId) {
@@ -6722,6 +6819,7 @@ export function Workspace() {
       data-cover-open={state.coverOpen}
       data-rear-door-open={state.rearDoorOpen}
       data-explosion={state.explosion}
+      data-room-search-returning={roomSearchReturning || undefined}
     >
       <header className="study-header">
         <a className="study-brand" href="./" aria-label="Mirage 浮城首页">
@@ -6754,9 +6852,18 @@ export function Workspace() {
                       i === scenePath.length - 1 ? "location" : undefined
                     }
                     ref={item === campusRoomId ? roomPathButton : undefined}
+                    disabled={roomSearchReturning}
                     onClick={() => {
                       if (item === campusRoomId && cancelCampusNavigation())
                         return;
+                      if (
+                        item === campusRoomId &&
+                        state.level !== "room" &&
+                        roomSearchOrigin.current
+                      ) {
+                        returnRoomSearch();
+                        return;
+                      }
                       selectObject(item, true);
                     }}
                   >
@@ -6794,6 +6901,7 @@ export function Workspace() {
           <button
             ref={analysisOpener}
             className="study-clock-action"
+            disabled={roomSearchReturning}
             onClick={() => {
               cancelCampusNavigation();
               analyze();
@@ -6915,9 +7023,9 @@ export function Workspace() {
             <h2 ref={navigationHeading} tabIndex={-1}>
               {alarmQueueVisible
                 ? "机房告警"
-                : state.level === "device"
+                : listLevel === "device"
                   ? "设备部件"
-                  : state.level === "rack"
+                  : listLevel === "rack"
                     ? "机柜资源"
                     : workspaceEntry.id === "overview"
                       ? "机房资源"
@@ -6956,7 +7064,7 @@ export function Workspace() {
                     ref={resourceSearch}
                     aria-label="查找资源"
                     placeholder={
-                      state.level === "device"
+                      listLevel === "device"
                         ? "部件名称或资源编号"
                         : "名称、编号或 U 位"
                     }
@@ -6978,7 +7086,7 @@ export function Workspace() {
                     </button>
                   )}
                 </label>
-                {state.level !== "device" && (
+                {listLevel !== "device" && (
                   <div className="study-filters">
                     <select
                       aria-label="资源类型"
@@ -6988,7 +7096,7 @@ export function Workspace() {
                       }
                     >
                       <option value="all">全部类型</option>
-                      {state.level === "room" && (
+                      {listLevel === "room" && (
                         <option value="rack">机柜</option>
                       )}
                       <option value="server">服务器</option>
@@ -7559,57 +7667,62 @@ export function Workspace() {
             />
           ) : (
             <div
-              className={`study-resource-list ${roomResourceList && rows.length > 1 ? "is-room-browser" : ""} ${query.trim() || filter !== "all" ? "is-search" : ""}`}
-              key={`${state.level}:${state.deviceId}`}
+              className={`study-resource-list ${(roomResourceList || roomSearchReturning) && listRows.length > 1 ? "is-room-browser" : ""} ${query.trim() || filter !== "all" ? "is-search" : ""}`}
+              key={`${listLevel}:${state.deviceId}`}
               onScroll={(event) => {
-                if (roomResourceList && nav && !campusScope)
+                if (
+                  (roomResourceList || roomSearchReturning) &&
+                  nav &&
+                  !campusScope
+                )
                   roomResourceScroll.current = event.currentTarget.scrollTop;
               }}
             >
-              {unitQuery && (
+              {listUnitQuery && (
                 <section className="study-unit-query" aria-label="U 位安装核对">
-                  {unitQuery.error ? (
-                    <p>{unitQuery.error}</p>
+                  {listUnitQuery.error ? (
+                    <p>{listUnitQuery.error}</p>
                   ) : (
                     <>
                       <strong>
-                        {unitQuery.rack?.name ?? "全机房"} · U{unitQuery.first}
-                        {unitQuery.first === unitQuery.last
+                        {listUnitQuery.rack?.name ?? "全机房"} · U
+                        {listUnitQuery.first}
+                        {listUnitQuery.first === listUnitQuery.last
                           ? ""
-                          : `–${unitQuery.last}`}
+                          : `–${listUnitQuery.last}`}
                       </strong>
-                      {blanking ? (
+                      {listBlanking ? (
                         <>
                           <span>
                             设备占用{" "}
-                            {unitQuery.last -
-                              unitQuery.first +
+                            {listUnitQuery.last -
+                              listUnitQuery.first +
                               1 -
-                              blanking.length}{" "}
-                            U · 前置盲板 {blanking.length} U
+                              listBlanking.length}{" "}
+                            U · 前置盲板 {listBlanking.length} U
                           </span>
-                          {blanking.length > 0 && (
+                          {listBlanking.length > 0 && (
                             <>
                               <small>
-                                封板位置：{unitRanges(blanking)}
+                                封板位置：{unitRanges(listBlanking)}
                                 。封板不表示可分配容量。
                               </small>
                               <button
-                                disabled={!ready}
+                                disabled={!ready || roomSearchReturning}
                                 onClick={() =>
-                                  focus(unitQuery.rack!.id, {
+                                  focus(listUnitQuery.rack!.id, {
                                     showDetails: false,
                                   })
                                 }
                               >
-                                定位 {unitQuery.rack!.name}
+                                定位 {listUnitQuery.rack!.name}
                               </button>
                             </>
                           )}
                         </>
                       ) : (
                         <small>
-                          {unitQuery.rack
+                          {listUnitQuery.rack
                             ? "在此柜的安装范围内查找"
                             : "在全部机柜的安装范围内查找"}
                         </small>
@@ -7624,7 +7737,7 @@ export function Workspace() {
                     {group}
                     <span>
                       {
-                        rows.filter(
+                        listRows.filter(
                           (r) =>
                             groupOf(r) === group &&
                             (!browsingParts || !r.parent),
@@ -7637,7 +7750,7 @@ export function Workspace() {
                     .map((row) => {
                       const text = resourceRowText(
                           row,
-                          !unitQuery?.rack &&
+                          !listUnitQuery?.rack &&
                             (!!query.trim() || filter !== "all"),
                         ),
                         data = spatial.readings.get(row.id),
@@ -7690,8 +7803,9 @@ export function Workspace() {
                               ? "结构布置"
                               : "未接入数据";
                       const roomDeviceRow =
-                        roomResourceList && !!deviceById(row.id);
-                      const roomUnitDevice = roomDeviceRow && !!unitQuery;
+                        (roomResourceList || roomSearchReturning) &&
+                        !!deviceById(row.id);
+                      const roomUnitDevice = roomDeviceRow && !!listUnitQuery;
                       const locateOnly =
                         roomUnitDevice ||
                         row.kind === "part" ||
@@ -7712,6 +7826,7 @@ export function Workspace() {
                           <button
                             ref={alarmResultRef}
                             className="study-resource-text"
+                            aria-disabled={roomSearchReturning || undefined}
                             aria-pressed={selected === row.id}
                             title={[
                               row.name,
@@ -7782,11 +7897,12 @@ export function Workspace() {
                               ref={alarmResultRef}
                               disabled={
                                 !ready ||
-                                (!unitQuery &&
+                                roomSearchReturning ||
+                                (!listUnitQuery &&
                                   !locateOnly &&
-                                  !canSelectInScene(state, row.id))
+                                  !canSelectInScene(listState, row.id))
                               }
-                              aria-label={`${unitQuery ? "定位安装位置" : "定位"} ${row.name}`}
+                              aria-label={`${listUnitQuery ? "定位安装位置" : "定位"} ${row.name}`}
                               onClick={(event) => {
                                 if (
                                   roomResourceList &&
@@ -7807,7 +7923,7 @@ export function Workspace() {
                                     row.id,
                                     event.currentTarget,
                                   );
-                                } else if (unitQuery) {
+                                } else if (listUnitQuery) {
                                   focus(row.id, {
                                     installation: true,
                                     showDetails: false,
@@ -7822,7 +7938,9 @@ export function Workspace() {
                               {roomUnitDevice ? "定位安装位" : "定位"}
                             </button>
                             {row.kind === "part" &&
-                              rows.some((child) => child.parent === row.id) && (
+                              listRows.some(
+                                (child) => child.parent === row.id,
+                              ) && (
                                 <button
                                   aria-label={`${expanded.includes(row.id) ? "收起" : "展开"}${row.name}子件`}
                                   aria-expanded={expanded.includes(row.id)}
@@ -7840,8 +7958,8 @@ export function Workspace() {
                             {!locateOnly && (
                               <button
                                 ref={alarmResultRef}
-                                disabled={!ready}
-                                aria-label={`${resourceOpenLabel(state, row.id)} · ${row.name}`}
+                                disabled={!ready || roomSearchReturning}
+                                aria-label={`${resourceOpenLabel(listState, row.id)} · ${row.name}`}
                                 onClick={() => selectObject(row.id, true)}
                               >
                                 {roomDeviceRow ? "进机柜" : "进入"}
@@ -7853,31 +7971,33 @@ export function Workspace() {
                     })}
                 </section>
               ))}
-              {!rows.length && !unitQuery?.error && !blanking?.length && (
-                <p className="study-empty">
-                  {onlyAlarms
-                    ? query.trim() || filter !== "all"
-                      ? "没有匹配的告警资源"
-                      : "当前范围没有活动告警"
-                    : "没有匹配的资源"}
-                  <button
-                    ref={alarmResultRef}
-                    onClick={() => {
-                      resourceSearch.current?.focus();
-                      setOnlyAlarms(false);
-                      setQuery("");
-                      setFilter("all");
-                    }}
-                  >
-                    查看全部资源
-                  </button>
-                </p>
-              )}
+              {!listRows.length &&
+                !listUnitQuery?.error &&
+                !listBlanking?.length && (
+                  <p className="study-empty">
+                    {onlyAlarms
+                      ? query.trim() || filter !== "all"
+                        ? "没有匹配的告警资源"
+                        : "当前范围没有活动告警"
+                      : "没有匹配的资源"}
+                    <button
+                      ref={alarmResultRef}
+                      onClick={() => {
+                        resourceSearch.current?.focus();
+                        setOnlyAlarms(false);
+                        setQuery("");
+                        setFilter("all");
+                      }}
+                    >
+                      查看全部资源
+                    </button>
+                  </p>
+                )}
             </div>
           )}
           {!alarmQueueVisible &&
             navigationView === "list" &&
-            state.level === "device" && (
+            listLevel === "device" && (
               <footer className="study-nav-caption">
                 部件状态为模型评估，非独立告警
               </footer>
@@ -7920,6 +8040,7 @@ export function Workspace() {
                       title={description}
                       aria-description={description}
                       aria-pressed={workspaceEntry.id === entry.id}
+                      disabled={roomSearchReturning}
                       onClick={() => chooseWorkspaceEntry(entry)}
                     >
                       {entry.name}
@@ -7943,6 +8064,7 @@ export function Workspace() {
               (smokeReturning && smokeVisit) ||
               environmentReturn ||
               probeRosterReturn ||
+              roomSearchReturn ||
               (powerOverviewReturning && powerOverviewVisit) ||
               (rackDeviceVisit?.returning && rackDeviceVisit) ||
               (inletReturning && inletInspection) ||
@@ -8248,6 +8370,7 @@ export function Workspace() {
             onTakeover={takeover}
             compactTools
             access={
+              !roomSearchReturning &&
               (!inspector || nav) &&
               (stageDetailsAvailable || taskReturns.length > 0) && (
                 <div className="study-stage-access" ref={stageAccessRef}>
@@ -8268,10 +8391,18 @@ export function Workspace() {
               )
             }
             controls={
-              smokeVisit &&
-              isSmokeFixture(selected) &&
-              state.level === "room" &&
-              layer === "overview" ? (
+              roomSearchReturnStatus ? (
+                <div
+                  className="review-object-actions room-search-return-status"
+                  role="status"
+                >
+                  <strong>{roomSearchReturnStatus}</strong>
+                  <small>可继续查找和筛选</small>
+                </div>
+              ) : smokeVisit &&
+                isSmokeFixture(selected) &&
+                state.level === "room" &&
+                layer === "overview" ? (
                 <SmokeInspectionControls
                   origin={smokeVisit.id}
                   selected={selected}
@@ -9159,6 +9290,7 @@ export function Workspace() {
         {inspector && (
           <aside
             ref={inspectorRef}
+            inert={roomSearchReturning}
             className={`study-inspector ${review.analysis ? "is-analysis" : ""}`}
             key={
               (entranceView || leakView) && !review.analysis

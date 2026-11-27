@@ -216,6 +216,7 @@ type RangeObservation = {
 export type TaskViewMemory = ObservationMemory & {
   level: AppState["level"];
   range?: RangeObservation;
+  direct?: boolean;
 };
 const minimumNearPlane = 0.01;
 
@@ -851,7 +852,7 @@ export class SceneEngine {
       maxPolarAngle: this.controls.maxPolarAngle,
     };
   }
-  private restoreObservationView(previous: ObservationMemory) {
+  private restoreObservationView(previous: ObservationMemory, direct = false) {
     this.deviceOrbit = undefined;
     this.panelViewport = undefined;
     this.currentView = previous.view;
@@ -867,7 +868,13 @@ export class SceneEngine {
       this.controls[key] = previous[key];
     this.targetPosition.copy(previous.position);
     this.targetLook.copy(previous.target);
-    this.moving = true;
+    this.moving = !direct;
+    if (direct) {
+      this.benchCameraElapsed = null;
+      this.camera.position.copy(previous.position);
+      this.controls.target.copy(previous.target);
+      this.controls.update();
+    }
     this.invalidate();
   }
   private observationViewport() {
@@ -2637,7 +2644,8 @@ export class SceneEngine {
     if (deferDevice) focus = false;
     if (returning) {
       if (level === "room") this.studioOrigin = null;
-      this.restoreObservationView(returning);
+      // 跨层淡入已衔接归位画面，直接恢复机房构图，避免从柜前再次飞向全景。
+      this.restoreObservationView(returning, returning.direct);
       if (returning.range) {
         this.rangeObservation = returning.range;
         this.onRangeView(returning.range.side, returning.range.segmentId);

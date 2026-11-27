@@ -7638,6 +7638,23 @@
   display: grid;
   grid-template-columns: 112px 130px;
 }
+.workspace-ui .room-search-return-status {
+  gap: 4px;
+  padding: 8px 12px;
+  justify-content: center;
+}
+.workspace-ui .room-search-return-status > strong {
+  display: block;
+  font-size: 12px;
+}
+.workspace-ui .room-search-return-status > small {
+  display: block;
+  margin-left: 0;
+}
+.workspace-ui[data-room-search-returning]
+  .study-resource-text[aria-disabled="true"] {
+  opacity: 1;
+}
 .workspace-ui .rack-device-actions:has(.structure-task-menu),
 .workspace-ui .rack-door-actions {
   display: grid;

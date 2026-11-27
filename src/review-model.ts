@@ -93,6 +93,7 @@ export type ReviewAction =
   | { type: "room-airflow" | "room-inlet"; id: string }
   | { type: "return-analysis-scope"; id: string; level: "room" | "rack" }
   | { type: "return-input-scope"; id: string; level: "room" | "rack" }
+  | { type: "return-room-search"; id: string; level: "room" }
   | { type: "inspect-network-endpoint"; linkId: string; deviceId: string }
   | { type: "inspect-power-input"; linkId: string }
   | Exclude<ExperienceAction, { type: "scene" }>;
@@ -273,18 +274,22 @@ function reviewInteractionTransition(
       : state;
   if (
     action.type === "return-analysis-scope" ||
-    action.type === "return-input-scope"
+    action.type === "return-input-scope" ||
+    action.type === "return-room-search"
   ) {
-    const inputScope = action.type === "return-input-scope";
+    const validTarget =
+      action.type === "return-room-search"
+        ? !!deviceById(action.id)
+        : action.type === "return-input-scope"
+          ? !!sourceMetrics(action.id).length
+          : !!peakScopeIds(action.id);
     if (
-      !(inputScope
-        ? sourceMetrics(action.id).length
-        : peakScopeIds(action.id)) ||
+      !validTarget ||
       state.pendingId ||
       state.pendingEndpoint ||
       (action.level === "rack" &&
         entityById(action.id)?.kind !== "rack" &&
-        !(inputScope && pduById(action.id)))
+        !(action.type === "return-input-scope" && pduById(action.id)))
     )
       return state;
     if (action.level === "rack")
