@@ -13,6 +13,8 @@ import type { PresentationPhase } from "../mechanics";
 import type { AppState } from "../domain";
 import type { SceneModel } from "./models";
 
+const benchTravelStart = 0.58;
+
 /** 只维护可见模型姿态，不写入业务选择、槽位或模拟时钟。 */
 export class StructurePresentation {
   pose = initialMechanism();
@@ -79,12 +81,12 @@ export class StructurePresentation {
       position.y = THREE.MathUtils.lerp(
         position.y,
         travelY,
-        step(relocation, 0.32, 0.58),
+        step(relocation, 0.32, benchTravelStart),
       );
       position.z = THREE.MathUtils.lerp(
         position.z,
         this.workbench.z,
-        step(relocation, 0.58, 0.88),
+        step(relocation, benchTravelStart, 0.88),
       );
       position.y = THREE.MathUtils.lerp(
         position.y,
@@ -104,6 +106,7 @@ export class StructurePresentation {
     return {
       phase,
       relocation,
+      approachingBench: relocation >= benchTravelStart,
       overBench: relocation >= 0.88,
       ready: phase === "device-ready",
       busy: !["closed", "open", "extended", "device-ready"].includes(phase),

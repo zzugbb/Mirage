@@ -307,6 +307,7 @@ export class SceneEngine {
   targetPosition = new THREE.Vector3();
   targetLook = new THREE.Vector3();
   moving = true;
+  private benchCameraElapsed: number | null = null;
   private pointerStart: { id: number; x: number; y: number } | null = null;
   private pickClicks = 0;
   raycaster = new THREE.Raycaster();
@@ -2074,8 +2075,11 @@ export class SceneEngine {
     if (
       this.lastTime > 0 &&
       Math.abs(previousAspect - this.camera.aspect) > 0.1
-    )
-      this.view(this.currentView, this.currentFocus);
+    ) {
+      const elapsed = this.benchCameraElapsed;
+      this.view(this.currentView, this.currentFocus, elapsed !== null);
+      this.benchCameraElapsed = elapsed;
+    }
   }
   contextLost = (event: Event) => {
     this.hideRackHint();
@@ -2106,6 +2110,7 @@ export class SceneEngine {
             target: this.targetLook.clone(),
           }
         : null,
+      benchCameraElapsed: this.benchCameraElapsed,
       mechanism: { ...this.presentation.pose },
       rearDoor: this.presentation.rearDoor,
       cover: this.cover,
@@ -2140,7 +2145,11 @@ export class SceneEngine {
     this.cover = saved.cover;
     this.explosion = saved.explosion;
     this.partInspection = saved.partInspection;
-    this.view(saved.camera.view, saved.camera.focus);
+    this.view(
+      saved.camera.view,
+      saved.camera.focus,
+      saved.benchCameraElapsed !== null,
+    );
     Object.assign(this, saved.observations);
     this.applyEntrancePose();
     this.applyCrossingAppearance(this.crossingObservation?.pair);
@@ -2153,6 +2162,7 @@ export class SceneEngine {
       this.targetLook.copy(saved.destination.target);
     }
     this.moving = !!saved.destination;
+    this.benchCameraElapsed = saved.benchCameraElapsed;
     this.studioOrigin = saved.studioOrigin;
     this.pendingDeviceView = saved.pendingDeviceView;
     this.pendingDeviceFocus = saved.pendingDeviceFocus;
@@ -2178,6 +2188,7 @@ export class SceneEngine {
     this.clearRangeView();
     this.clearAirflowView();
     this.moving = false;
+    this.benchCameraElapsed = null;
     this.lastManualInteraction = performance.now();
   };
   private registerAssembly(
@@ -2448,9 +2459,17 @@ export class SceneEngine {
     frame.direction.copy(offset);
     frame.fit = fit;
   }
-  deviceBounds(points?: THREE.Vector3[]) {
-    const include = (box: THREE.Box3) => {
+  deviceBounds(points?: THREE.Vector3[], atWorkbench = false) {
+    const server = this.models.server;
+    server.updateWorldMatrix(true, true);
+    const offset = atWorkbench
+      ? server
+          .parent!.localToWorld(this.presentation.workbench.clone())
+          .sub(server.getWorldPosition(new THREE.Vector3()))
+      : null;
+    const include = (box: THREE.Box3, followsDevice = false) => {
       if (box.isEmpty()) return;
+      if (offset && followsDevice) box.translate(offset);
       if (points)
         for (const x of [box.min.x, box.max.x])
           for (const y of [box.min.y, box.max.y])
@@ -2458,7 +2477,6 @@ export class SceneEngine {
               points.push(new THREE.Vector3(x, y, z));
       bounds.union(box);
     };
-    this.models.server.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3();
     const withdrawal = dockWithdrawalAt(this.state.explosion);
     if (withdrawal < 1) {
@@ -2498,6 +2516,7 @@ export class SceneEngine {
       if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
       include(
         object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld),
+        true,
       );
     });
     if (exterior) return bounds;
@@ -2520,6 +2539,7 @@ export class SceneEngine {
         new THREE.Box3()
           .setFromObject(group)
           .translate(target.sub(group.position)),
+        true,
       );
     }
     return bounds;
@@ -2527,8 +2547,9 @@ export class SceneEngine {
   visible(object: THREE.Object3D): boolean {
     return object.visible && (!object.parent || this.visible(object.parent));
   }
-  view(view: View, focus = false) {
+  view(view: View, focus = false, atWorkbench = false) {
     this.deviceOrbit = undefined;
+    this.benchCameraElapsed = null;
     this.invalidate();
     this.clearNetworkView();
     this.clearPowerView();
@@ -2584,7 +2605,9 @@ export class SceneEngine {
     }
     this.currentFocus = focus;
     const deferDevice =
-      this.state.level === "device" && this.presentation.pose.inspection < 1;
+      this.state.level === "device" &&
+      this.presentation.pose.inspection < 1 &&
+      !atWorkbench;
     if (deferDevice) {
       this.pendingDeviceView = true;
       this.pendingDeviceFocus = focus;
@@ -2667,7 +2690,7 @@ export class SceneEngine {
     // 一帧内展开并定位子件时，所属模组的新姿态还未经过渲染器更新。
     if (level === "device" && focus) object?.updateWorldMatrix(true, false);
     const bounds = wholeDevice
-      ? this.deviceBounds(framingPoints)
+      ? this.deviceBounds(framingPoints, atWorkbench)
       : object && focus && !wholeRack
         ? new THREE.Box3().setFromObject(object)
         : null;
@@ -2959,11 +2982,13 @@ export class SceneEngine {
       level === "device" ? 5 : level === "rack" ? 9 : 24,
     );
     this.moving = true;
+    if (atWorkbench) this.benchCameraElapsed = 0;
     this.invalidate();
   }
   zoom(factor: number) {
     this.invalidate();
     this.moving = false;
+    this.benchCameraElapsed = null;
     const offset = this.camera.position.clone().sub(this.controls.target);
     offset.setLength(
       THREE.MathUtils.clamp(
@@ -3442,16 +3467,37 @@ export class SceneEngine {
       this.explosion,
       this.cover,
     );
-    if (frame.ready && this.pendingDeviceView) {
+    // 设备清出柜体并调平后，镜头即可沿剩下的横移接到台面取景。
+    const frameWorkbench =
+      frame.approachingBench &&
+      this.state.level === "device" &&
+      this.currentView === "iso" &&
+      !this.pendingDeviceFocus &&
+      !this.pendingComponentFocus &&
+      !this.partInspection &&
+      this.state.explosion === 0 &&
+      !this.state.coverOpen;
+    if (this.pendingDeviceView && (frame.ready || frameWorkbench)) {
       this.pendingDeviceView = false;
-      this.view(this.currentView, this.pendingDeviceFocus);
+      this.view(this.currentView, this.pendingDeviceFocus, frameWorkbench);
       this.pendingDeviceFocus = false;
     }
     if (this.moving && !this.paused) {
-      const alpha = instant ? 1 : 1 - Math.exp(-delta * 4.5);
+      let alpha = 1;
+      if (instant) this.benchCameraElapsed = null;
+      else if (this.benchCameraElapsed !== null) {
+        const duration = 0.64;
+        const elapsed = this.benchCameraElapsed;
+        const next = elapsed + delta;
+        const from = THREE.MathUtils.smoothstep(elapsed, 0, duration);
+        const to = THREE.MathUtils.smoothstep(next, 0, duration);
+        alpha = to === 1 ? 1 : (to - from) / (1 - from);
+        this.benchCameraElapsed = to === 1 ? null : next;
+      } else alpha = 1 - Math.exp(-delta * 4.5);
       this.camera.position.lerp(this.targetPosition, alpha);
       this.controls.target.lerp(this.targetLook, alpha);
       if (
+        this.benchCameraElapsed === null &&
         this.camera.position.distanceTo(this.targetPosition) < 0.001 &&
         this.controls.target.distanceTo(this.targetLook) < 0.001
       ) {
