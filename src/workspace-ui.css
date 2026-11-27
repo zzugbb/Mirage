@@ -1096,6 +1096,14 @@
   line-height: 1.6;
   color: #8fa4b0;
 }
+.workspace-ui .slice-evidence-entry {
+  justify-self: start;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-color: #496470;
+  color: #d1e6ea;
+  font-size: 11px;
+}
 .slice-coverage {
   grid-column: 1 / -1;
 }
@@ -1385,16 +1393,23 @@
   font-size: 11px;
 }
 .room-topic-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
   margin: 0 var(--inspector-inline) 14px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--study-line);
 }
-.room-topic-links > summary {
+.room-topic-links summary {
   cursor: pointer;
   color: #b5cbd6;
   font-size: 11px;
 }
-.room-topic-links > div {
+.room-topic-links details[open] {
+  flex-basis: 100%;
+}
+.room-topic-links details > div {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -3647,6 +3662,9 @@
 .room-space-options label {
   justify-content: space-between;
 }
+.room-space-options small {
+  color: #a8bfc7;
+}
 .room-space-comparison .room-space-options select {
   width: 114px;
 }
@@ -4464,7 +4482,8 @@
   gap: 6px;
   margin: 8px 0;
 }
-.inlet-overview-options select {
+.inlet-overview-options select,
+.inlet-list-heading select {
   min-width: 0;
   width: 100%;
   padding: 6px;
@@ -4474,11 +4493,12 @@
   color: #d1e4e5;
   font: inherit;
 }
-.inlet-overview-options select:last-child {
-  grid-column: 1 / -1;
+.inlet-list-heading select {
+  width: auto;
+  max-width: 62%;
 }
 .inlet-reading-notes {
-  margin: 12px 0;
+  margin: 2px 0;
 }
 .inlet-selection-actions {
   align-items: center;
@@ -4490,6 +4510,9 @@
 .inlet-reading-notes summary {
   cursor: pointer;
   padding: 6px 0;
+}
+.inlet-reading-notes summary {
+  padding-block: 2px;
 }
 .inlet-selection-actions details > div {
   display: flex;
@@ -4908,6 +4931,7 @@
 .slice-evidence-value strong {
   color: #d8eae9;
   font-size: 15px;
+  text-align: right;
 }
 .slice-evidence-details ol {
   list-style: none;
@@ -4955,6 +4979,103 @@
 .workspace-ui .slice-evidence-view button {
   padding: 6px 8px;
   font-size: 11px;
+}
+.slice-estimate-evidence {
+  margin-inline: var(--inspector-inline);
+  padding: 12px;
+  border: 1px solid #91b6c624;
+  border-radius: 8px;
+  background: #a0c5d505;
+  font-size: 12px;
+}
+.slice-estimate-evidence h3,
+.slice-estimate-evidence h4 {
+  margin: 0;
+  color: #e2edf3;
+}
+.slice-estimate-evidence h3 {
+  font-size: 13px;
+}
+.slice-estimate-evidence h3:focus-visible {
+  outline-offset: 3px;
+}
+.slice-estimate-evidence header button {
+  flex: none;
+}
+.slice-estimate-evidence .slice-estimate-location {
+  margin: 4px 0 11px;
+  font-size: 11px;
+}
+.slice-estimate-values {
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid #9abeba24;
+  border-radius: 6px;
+  background: #0e1b27;
+}
+.slice-estimate-values > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 7px;
+}
+.slice-estimate-values > div + div {
+  border-top: 1px solid #9abeba24;
+}
+.slice-estimate-values dd {
+  margin: 0;
+  color: #d6ecee;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: right;
+}
+.slice-estimate-evidence .slice-evidence-view {
+  margin-block: 12px 8px;
+}
+.slice-estimate-explanation {
+  margin: 0;
+}
+.slice-estimate-inputs {
+  margin-top: 13px;
+  padding-top: 11px;
+  border-top: 1px solid #ffffff19;
+}
+.slice-estimate-inputs h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.slice-estimate-inputs h4 span {
+  color: #adc4cd;
+  font-size: 11px;
+  font-weight: 400;
+}
+.slice-estimate-inputs p {
+  margin: 3px 0;
+  font-size: 11px;
+}
+.slice-estimate-inputs ol {
+  margin: 4px 0 0;
+}
+.slice-estimate-inputs summary,
+.slice-estimate-notes summary {
+  padding-block: 7px;
+  color: #b9d1da;
+  cursor: pointer;
+  font-size: 11px;
+}
+.slice-estimate-notes {
+  margin-top: 5px;
+}
+.slice-estimate-notes .slice-evidence-key {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.slice-estimate-return {
+  margin-top: 6px;
 }
 
 .power-budget-summary {

@@ -205,7 +205,6 @@ export function InletOverview({
             筛选与排序{" "}
             <small>
               {[
-                scope === "room" && "全机房",
                 filter !== "all" && (filter === "included" ? "有效" : "未计入"),
                 order !== "installation" && "进风降序",
               ]
@@ -215,14 +214,6 @@ export function InletOverview({
           </summary>
 
           <div className="inlet-overview-options">
-            <select
-              aria-label="进风对照查找范围"
-              value={scope}
-              onChange={(e) => onScope(e.target.value as InletOverviewScope)}
-            >
-              <option value="rack">当前机柜</option>
-              <option value="room">整间机房</option>
-            </select>
             <select
               aria-label="进风对照排列"
               value={order}
@@ -242,8 +233,21 @@ export function InletOverview({
             </select>
           </div>
         </details>
+        <details className="inlet-reading-notes">
+          <summary>进风读数依据</summary>
+          <p>
+            设备进风为模拟读数。只对有效值排名；过期、离线和缺失置后。柜卡的最高值和覆盖数取整柜有效输入，切片参数与查找不改变柜卡口径。
+          </p>
+        </details>
         <div className="inlet-list-heading">
-          <strong>{scope === "room" ? "整间机房" : current.rack.name}</strong>
+          <select
+            aria-label="进风对照查找范围"
+            value={scope}
+            onChange={(e) => onScope(e.target.value as InletOverviewScope)}
+          >
+            <option value="room">整间机房</option>
+            <option value="rack">{current.rack.name}</option>
+          </select>
           <span>{rows.length} 台匹配</span>
         </div>
         <FocusedResultList className="inlet-device-list">
@@ -305,12 +309,6 @@ export function InletOverview({
             。
           </p>
         )}
-        <details className="inlet-reading-notes">
-          <summary>进风读数依据</summary>
-          <p>
-            整机进风取模拟输入。柜卡按设备安装跨度着色，最高值和覆盖数取整柜有效输入。切片、搜索及排序均保留该范围。按进风排序时，无当前值的设备排在有效值之后。
-          </p>
-        </details>
       </div>
       {(device || selected === current.rack.id || reference) && (
         <div className="inlet-overview-selection" aria-label="进风对照当前对象">

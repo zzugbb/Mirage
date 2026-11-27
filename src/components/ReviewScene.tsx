@@ -553,6 +553,19 @@ export function ReviewScene({
     engine.current?.restoreSliceView();
   };
   const temperatureTools = useRef<HTMLDetailsElement>(null);
+  const sliceEvidenceEntry = useRef<HTMLButtonElement>(null);
+  const previousSliceInspection = useRef(sliceInspection);
+  useEffect(() => {
+    const previous = previousSliceInspection.current;
+    if (
+      previous &&
+      !sliceInspection &&
+      layer === "environment" &&
+      [previous.deviceId, previous.sourceId].includes(selectedId)
+    )
+      sliceEvidenceEntry.current?.focus({ preventScroll: true });
+    previousSliceInspection.current = sliceInspection;
+  }, [sliceInspection, layer, selectedId]);
   const inletSnapshot = inletView
     ? inletPairSnapshot(
         inletView.pair.firstId,
@@ -3426,7 +3439,7 @@ export function ReviewScene({
                   <span className={slice ? "review-slice-heading" : undefined}>
                     {slice ? (
                       <>
-                        {layer !== "airflow" && <span>进风温度</span>}
+                        {layer !== "airflow" && <span>切片估计</span>}
                         <select
                           aria-label="温度切片方向"
                           value={sliceControls.orientation}
@@ -3597,6 +3610,7 @@ export function ReviewScene({
                         key={`${shotRevision}:${slice.orientation}:${slice.rowId}:${slice.height ?? slice.distance}`}
                         slice={slice}
                         readings={readings}
+                        compact={!!sliceInspection}
                         onTakeover={onTakeover}
                         selectedId={selectedId}
                         onPreview={(id) => {
@@ -3608,6 +3622,23 @@ export function ReviewScene({
                           };
                         }}
                       />
+                      {layer === "environment" && deviceById(selectedId) && (
+                        <button
+                          ref={sliceEvidenceEntry}
+                          className="slice-evidence-entry"
+                          aria-pressed={!!sliceInspection}
+                          onClick={() => {
+                            if (temperatureTools.current)
+                              temperatureTools.current.open = false;
+                            engine.current?.preservePanelView();
+                            onInspectSlice(
+                              sliceInspection?.deviceId ?? selectedId,
+                            );
+                          }}
+                        >
+                          核对估计依据 ↗
+                        </button>
+                      )}
                     </>
                   )}
                   {layer === "environment" && (
@@ -3617,21 +3648,13 @@ export function ReviewScene({
                       className="temperature-tools"
                       name="temperature-tools"
                       summary="观察与核对 · 设备 / 环境"
-                      reveal={!!sliceInspection}
                       onInteract={onTakeover}
                     >
                       {sliceVisible && (
                         <>
                           <SliceDeviceContext
-                            inspecting={!!sliceInspection}
                             key={`${shotRevision}:${sliceInspection?.deviceId ?? selectedId}`}
                             selectedId={sliceInspection?.deviceId ?? selectedId}
-                            onInspect={() => {
-                              engine.current?.preservePanelView();
-                              onInspectSlice(
-                                sliceInspection?.deviceId ?? selectedId,
-                              );
-                            }}
                             onInteract={onTakeover}
                             controls={sliceControls}
                             slice={slice}

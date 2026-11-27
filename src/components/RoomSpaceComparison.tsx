@@ -69,6 +69,7 @@ export function RoomSpaceComparison({
     onRestored();
   }, [restoreFocus, ready, scroll, onRestored]);
   const matching = comparison.filter((rack) => rack.candidates.length).length;
+  const singleRack = comparison.length === 1 ? comparison[0] : null;
   return (
     <section
       ref={container}
@@ -134,9 +135,11 @@ export function RoomSpaceComparison({
         </label>
       </div>
       <p role="status">
-        {comparison.length
-          ? `${comparison.length} 柜中有 ${matching} 柜匹配连续 ${size}U`
-          : "没有匹配机柜，可调整查找或柜排。"}
+        {singleRack
+          ? `${singleRack.rack.name} · ${singleRack.candidates.length} 个连续 ${size}U 候选`
+          : comparison.length
+            ? `${comparison.length} 柜中有 ${matching} 柜匹配连续 ${size}U`
+            : "没有匹配机柜，可调整查找或柜排。"}
       </p>
       <div className="room-space-key" aria-label="U 位容量图例">
         {Object.entries(capacityStatus).map(([status, label]) => (
@@ -164,9 +167,11 @@ export function RoomSpaceComparison({
             >
               <strong>{rack.rack.name}</strong>
               <span>
-                {rack.candidates.length
-                  ? `${rack.candidates.length} 个候选`
-                  : "无匹配候选"}{" "}
+                {singleRack && rack.candidates.length
+                  ? ""
+                  : rack.candidates.length
+                    ? `${rack.candidates.length} 个候选`
+                    : "无匹配候选"}{" "}
                 {expanded ? "−" : "+"}
               </span>
             </button>
@@ -194,7 +199,7 @@ export function RoomSpaceComparison({
               )}
             </div>
             <p className="room-space-totals">
-              可分配 {rack.availableUnits}U / {rack.units}U
+              已登记可分配合计 {rack.availableUnits}U / {rack.units}U
             </p>
             {expanded && (
               <div id={`space-${id}`} className="room-space-options">
@@ -213,6 +218,7 @@ export function RoomSpaceComparison({
                         ))}
                       </select>
                     </label>
+                    <small>候选内的 U 位均登记为可分配。</small>
                     <button
                       ref={entry}
                       className="room-space-enter"

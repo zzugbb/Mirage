@@ -20,12 +20,14 @@ export function SliceInputPreview({
   onTakeover,
   selectedId,
   onPreview,
+  compact,
 }: {
   slice: TemperatureSlice;
   readings: Map<string, SpatialReading>;
   onTakeover: () => void;
   selectedId: string;
   onPreview: (id: string) => () => void;
+  compact?: boolean;
 }) {
   const coverage = useRef<HTMLDetailsElement>(null);
   const action = useRef<HTMLButtonElement>(null);
@@ -35,6 +37,9 @@ export function SliceInputPreview({
     target: string;
   } | null>(null);
   const returning = visit?.target === selectedId;
+  useLayoutEffect(() => {
+    if (compact && coverage.current) coverage.current.open = false;
+  }, [compact]);
   useLayoutEffect(() => {
     if (!focusAction.current) return;
     focusAction.current = false;
@@ -89,7 +94,7 @@ export function SliceInputPreview({
         </>
       ) : (
         <>
-          <span>最高输入{peak && ` · ${name}`}</span>
+          <span>切片最高输入{peak && ` · ${name}`}</span>
           <span>
             {peak
               ? `${peak.temperature.toFixed(1)} °C${peak.id === selectedId ? " · 已选" : " ↗"}`
@@ -101,6 +106,7 @@ export function SliceInputPreview({
   );
   return (
     <>
+      {peakAction}
       <TemperatureDisclosure
         className="slice-coverage"
         detailsRef={coverage}
@@ -115,12 +121,11 @@ export function SliceInputPreview({
             <span>
               {slice.min === null
                 ? "无有效估计"
-                : `${slice.min.toFixed(1)}–${slice.max!.toFixed(1)} °C`}
+                : `约 ${slice.min.toFixed(1)}–${slice.max!.toFixed(1)} °C`}
             </span>
           </>
         }
       >
-        {!returning && peakAction}
         {slice.unavailableIds.length ? (
           <>
             <p>未参与估计 · {slice.unavailableIds.length} 台</p>
@@ -156,7 +161,6 @@ export function SliceInputPreview({
         )}
         <small>超出设备输入的插值范围也会留白。</small>
       </TemperatureDisclosure>
-      {returning && peakAction}
     </>
   );
 }

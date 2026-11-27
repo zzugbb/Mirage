@@ -1563,7 +1563,7 @@ export function Workspace() {
   const [powerOverviewReturning, setPowerOverviewReturning] = useState(false);
   const [inletRack, setInletRack] = useState("rack-a01");
   const [inletQuery, setInletQuery] = useState("");
-  const [inletScope, setInletScope] = useState<InletOverviewScope>("rack");
+  const [inletScope, setInletScope] = useState<InletOverviewScope>("room");
   const [inletOrder, setInletOrder] =
     useState<InletOverviewOrder>("temperature");
   const [inletFilter, setInletFilter] = useState<InletOverviewFilter>("all");
@@ -1597,6 +1597,13 @@ export function Workspace() {
     resourceQuery: string;
     resourceFilter: ResourceFilter;
     onlyAlarms: boolean;
+    evidence?: {
+      check: SliceCheck;
+      selected: string;
+      view: ResourceView;
+      nav: boolean;
+      analysis: boolean;
+    };
     retainedAt?: string;
   } | null>(null);
   const [inletAirflowReturning, setInletAirflowReturning] = useState(false);
@@ -2368,11 +2375,10 @@ export function Workspace() {
       sliceCheck &&
       (state.level !== "room" ||
         layer !== "environment" ||
-        !inspector ||
         ![sliceCheck.deviceId, sliceCheck.previewId].includes(selected))
     )
       setSliceCheck(null);
-  }, [sliceCheck, state.level, layer, inspector, selected]);
+  }, [sliceCheck, state.level, layer, selected]);
   const inletProcessKey = `${inletId}:${state.replayCycle}:${revision}`;
   const [inletProcessReview, setInletProcessReview] = useState<{
     key: string;
@@ -2912,8 +2918,10 @@ export function Workspace() {
       selected !== inletAirflowVisit.id
     )
       return;
-    setRackView("inlet");
-    setInletSelection(inletAirflowVisit.id);
+    const evidence = inletAirflowVisit.evidence;
+    const narrow = matchMedia("(max-width: 1099px)").matches;
+    setRackView(evidence?.view ?? "inlet");
+    setInletSelection(evidence?.selected ?? inletAirflowVisit.id);
     setInletRack(inletAirflowVisit.rack);
     setInletQuery(inletAirflowVisit.query);
     setInletScope(inletAirflowVisit.scope);
@@ -2925,12 +2933,14 @@ export function Workspace() {
     setFilter(inletAirflowVisit.resourceFilter);
     setOnlyAlarms(inletAirflowVisit.onlyAlarms);
     skipNavigationSearch.current = true;
-    control({ type: "analysis", value: false });
+    control({ type: "analysis", value: evidence?.analysis ?? false });
     setMetric("temperature");
-    setNav(true);
-    setInspector(
-      inletAirflowVisit.inspector && !matchMedia("(max-width: 1099px)").matches,
-    );
+    setNav(evidence ? evidence.nav && !narrow : true);
+    setInspector(!!evidence || (inletAirflowVisit.inspector && !narrow));
+    if (evidence) {
+      if (evidence.selected !== selected) pick(evidence.selected);
+      setSliceCheck(evidence.check);
+    }
     setInletRestoreRevision((value) => value + 1);
     setInletAirflowVisit(null);
     setInletAirflowReturning(false);
@@ -4742,6 +4752,35 @@ export function Workspace() {
     )
       setNav(false);
   };
+  const beginInletAirflow = (id: string, check?: SliceCheck) => {
+    if (!ready) return;
+    setInletAirflowVisit({
+      camera: captureTaskView.current?.("room") ?? null,
+      id,
+      inspector,
+      rack: selectedRackId ?? inletRack,
+      query: inletQuery,
+      scope: inletScope,
+      order: inletOrder,
+      filter: inletFilter,
+      slice: sliceControls,
+      scroll: inletScroll.current,
+      resourceQuery: query,
+      resourceFilter: filter,
+      onlyAlarms,
+      evidence: check
+        ? { check, selected, view: rackView, nav, analysis: review.analysis }
+        : undefined,
+    });
+    setInletInspection(null);
+    setInletAirflowReturning(false);
+    setInletSelection(id);
+    setInletPair(null);
+    setRackView("installation");
+    control({ type: "analysis", value: false });
+    panelFocus.current = "heading";
+    showAirflow(id);
+  };
   const openOutletAirflow = (inspection: PduInspection) => {
     if (!ready || state.level !== "rack" || selected !== inspection.pduId)
       return;
@@ -5832,6 +5871,15 @@ export function Workspace() {
       check={sliceCheck}
       readings={spatial.readings}
       time={state.time}
+      visible={
+        !nav ||
+        !matchMedia("(min-width: 601px) and (max-width: 1099px)").matches
+      }
+      onAirflow={
+        roomAirflowTarget(sliceCheck.deviceId, state.deviceId)
+          ? () => beginInletAirflow(sliceCheck.deviceId, sliceCheck)
+          : undefined
+      }
       onMark={(id) => {
         takeover();
         setSliceCheck({ ...sliceCheck, sourceId: id });
@@ -6298,7 +6346,9 @@ export function Workspace() {
   ) {
     taskReturns.push({
       group: "进风对照往返",
-      label: "← 返回机房进风对照",
+      label: activeInletAirflowVisit?.evidence
+        ? "← 返回切片估计依据"
+        : "← 返回机房进风对照",
       disabled: !ready || inletReturning || inletAirflowReturning,
       escapeReturns: true,
       onReturn: activeInletAirflowVisit
@@ -6502,7 +6552,6 @@ export function Workspace() {
     !review.analysis
       ? (
           [
-            [entity.kind === "rack", "space", "核对柜内容量"],
             [
               !!selectedRackId &&
                 networkLinksFor(selected, state.deviceId).length > 0,
@@ -6514,6 +6563,11 @@ export function Workspace() {
           ] as const
         ).filter(([available]) => available)
       : [];
+  const showRackCapacity =
+    state.level === "room" &&
+    workspaceEntry.id === "overview" &&
+    entity.kind === "rack" &&
+    !review.analysis;
   const scenePath = getPath(state);
   const upperPath = campusScope
     ? campusPath(campusScope)
@@ -7118,32 +7172,7 @@ export function Workspace() {
                 analyze();
               }}
               readings={spatial.readings}
-              onAirflow={(id) => {
-                if (!ready) return;
-                setInletAirflowVisit({
-                  camera: captureTaskView.current?.("room") ?? null,
-                  id,
-                  inspector,
-                  rack: selectedRackId ?? inletRack,
-                  query: inletQuery,
-                  scope: inletScope,
-                  order: inletOrder,
-                  filter: inletFilter,
-                  slice: sliceControls,
-                  scroll: inletScroll.current,
-                  resourceQuery: query,
-                  resourceFilter: filter,
-                  onlyAlarms,
-                });
-                setInletInspection(null);
-                setInletAirflowReturning(false);
-                setInletSelection(id);
-                setInletPair(null);
-                setRackView("installation");
-                control({ type: "analysis", value: false });
-                panelFocus.current = "heading";
-                showAirflow(id);
-              }}
+              onAirflow={beginInletAirflow}
               scope={inletScope}
               order={inletOrder}
               filter={inletFilter}
@@ -8041,7 +8070,8 @@ export function Workspace() {
             }
             onInspectSlice={(deviceId) => {
               takeover();
-              setSliceCheck({ deviceId, sourceId: null, previewId: null });
+              if (sliceCheck?.deviceId !== deviceId)
+                setSliceCheck({ deviceId, sourceId: null, previewId: null });
               setInspector(true);
               if (matchMedia("(max-width: 1099px)").matches) setNav(false);
             }}
@@ -9091,21 +9121,33 @@ export function Workspace() {
                 </span>
               </div>
             )}
-            {roomTopicLinks.length > 0 && (
-              <details className="room-topic-links">
-                <summary>相关核对</summary>
-                <div>
-                  {roomTopicLinks.map(([, view, label]) => (
-                    <button
-                      key={view}
-                      disabled={!ready}
-                      onClick={() => openRoomTopic(view)}
-                    >
-                      {label} ↗
-                    </button>
-                  ))}
-                </div>
-              </details>
+            {(showRackCapacity || roomTopicLinks.length > 0) && (
+              <div className="room-topic-links">
+                {showRackCapacity && (
+                  <button
+                    disabled={!ready}
+                    onClick={() => openRoomTopic("space")}
+                  >
+                    核对柜内容量 ↗
+                  </button>
+                )}
+                {roomTopicLinks.length > 0 && (
+                  <details>
+                    <summary>相关核对</summary>
+                    <div>
+                      {roomTopicLinks.map(([, view, label]) => (
+                        <button
+                          key={view}
+                          disabled={!ready}
+                          onClick={() => openRoomTopic(view)}
+                        >
+                          {label} ↗
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
             )}
             {networkTrace && !portOwnsTrace && !review.analysis && (
               <NetworkTrace
