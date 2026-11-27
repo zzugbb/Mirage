@@ -3,7 +3,7 @@ import * as THREE from "three";
 const frameBudget = 7;
 const pixelsPerUpload = 1024 * 1024;
 
-function nextFrame(signal: AbortSignal) {
+export function nextHardwareFrame(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     const frame = requestAnimationFrame(() => {
@@ -39,7 +39,7 @@ export async function prepareHardwareTextures(
     signal.throwIfAborted();
     if (renderer.getContext().isContextLost()) throw Error("图形场景正在恢复");
     if (performance.now() - started < frameBudget) return;
-    await nextFrame(signal);
+    await nextHardwareFrame(signal);
     started = performance.now();
   };
   const tile = new THREE.Texture();
@@ -90,7 +90,7 @@ export async function prepareHardwareTextures(
     }
   }
   while (shadersReady && !shadersReady()) {
-    await nextFrame(signal);
+    await nextHardwareFrame(signal);
     if (renderer.getContext().isContextLost()) throw Error("图形场景正在恢复");
   }
 }

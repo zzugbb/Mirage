@@ -158,7 +158,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { box, buildModels, disposeModels, text } from "./models";
-import { prepareHardwareTextures } from "./hardware-textures";
+import {
+  nextHardwareFrame,
+  prepareHardwareTextures,
+} from "./hardware-textures";
 import { entityById, parts, presentationKey } from "../domain";
 import type { AppState, Level } from "../domain";
 import {
@@ -545,16 +548,21 @@ export class SceneEngine {
         id === "switch-1u" ||
         id === "storage-4u"
       ) {
+        const compact = id === "server-1u";
+        // 1U 的解包、装配映射和着色准备都较重，分帧给简模与拖动留出绘制机会。
+        if (compact) await nextHardwareFrame(signal);
         const result: ReturnType<typeof createEquipmentAssembly> =
           id === "server-2u"
             ? mapServerParts(scene)
-            : id === "server-1u"
+            : compact
               ? mapCompactServer(
                   normalizeModel(scene, "width", definition.server.size[0]),
                 )
               : createExteriorAssembly(id, scene);
         unattached = result.root;
         this.surface.prepareAssembly(result.root, result.groups);
+        if (compact) await nextHardwareFrame(signal);
+        if (!this.contextAvailable) throw Error("图形场景正在恢复");
         const shadersReady = this.pipeline.prepareShaders(result.root);
         await prepareHardwareTextures(
           this.renderer,
