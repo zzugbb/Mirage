@@ -21,7 +21,7 @@ test("返回机房名单时即选中原设备，机构归位后才切到机房",
   });
   assert.equal(expanded.scene.level, "device");
   const returning = reviewTransition(expanded, {
-    type: "return-room-search",
+    type: "return-room-list",
     id: "srv-07",
     level: "room",
   });

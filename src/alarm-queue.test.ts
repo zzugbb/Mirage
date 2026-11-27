@@ -4,6 +4,7 @@ import {
   alarmQueue,
   alarmCurrentStatus,
   alarmVisitIncludes,
+  alarmVisitLabel,
 } from "./alarm-queue.ts";
 import { spatialSnapshot } from "./spatial.ts";
 import { devices } from "./installation.ts";
@@ -103,4 +104,23 @@ test("排查往返仅延续原设备、所属柜及部件，无关对象结束�
   for (const id of ["srv-08", "rack-a02", "cooling-01", "unknown"])
     assert.equal(alarmVisitIncludes(visit, id, "srv-01"), false);
   assert.equal(alarmVisitIncludes(visit, "fan-01", "srv-08"), false);
+});
+
+test("原排查时刻使用共享时钟格式，切换读数后仍可核对原预警", () => {
+  const visit = {
+    id: "srv-07",
+    time: 40,
+    severity: 1 as const,
+    temperature: 35.4,
+  };
+  assert.equal(alarmVisitLabel(visit), "排查时 00:40 · 预警 · 35.4 °C");
+  for (const [time, current] of [
+    [43, /严重/],
+    [100, /无活动告警/],
+  ] as const) {
+    const { readings } = spatialSnapshot(time);
+    assert.equal(alarmQueue(readings, "A01 SRV-07", "warning").rows.length, 0);
+    assert.match(alarmCurrentStatus(readings.get(visit.id)), current);
+    assert.match(alarmVisitLabel(visit), /00:40.*预警/);
+  }
 });

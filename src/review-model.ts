@@ -93,7 +93,7 @@ export type ReviewAction =
   | { type: "room-airflow" | "room-inlet"; id: string }
   | { type: "return-analysis-scope"; id: string; level: "room" | "rack" }
   | { type: "return-input-scope"; id: string; level: "room" | "rack" }
-  | { type: "return-room-search"; id: string; level: "room" }
+  | { type: "return-room-list"; id: string; level: "room" }
   | { type: "inspect-network-endpoint"; linkId: string; deviceId: string }
   | { type: "inspect-power-input"; linkId: string }
   | Exclude<ExperienceAction, { type: "scene" }>;
@@ -275,10 +275,10 @@ function reviewInteractionTransition(
   if (
     action.type === "return-analysis-scope" ||
     action.type === "return-input-scope" ||
-    action.type === "return-room-search"
+    action.type === "return-room-list"
   ) {
     const validTarget =
-      action.type === "return-room-search"
+      action.type === "return-room-list"
         ? !!deviceById(action.id)
         : action.type === "return-input-scope"
           ? !!sourceMetrics(action.id).length

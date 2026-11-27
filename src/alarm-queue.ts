@@ -5,6 +5,7 @@ import {
   partsForDevice,
   subpartsForDevice,
 } from "./catalog.ts";
+import { simulationClock } from "./time-comparison.ts";
 import type { SpatialReading } from "./spatial.ts";
 
 export type AlarmSeverity = "all" | "critical" | "warning";
@@ -18,7 +19,7 @@ export type AlarmVisit = {
 export function alarmVisitLabel(visit: AlarmVisit) {
   const inlet =
     visit.temperature === null ? "" : ` · ${visit.temperature.toFixed(1)} °C`;
-  return `排查时 ${visit.time.toFixed(0)} s · ${visit.severity === 2 ? "严重" : "预警"}${inlet}`;
+  return `排查时 ${simulationClock(visit.time)} · ${visit.severity === 2 ? "严重" : "预警"}${inlet}`;
 }
 
 /** 只列设备的有效活动告警，不把机柜汇总或部件评估重复计数。 */

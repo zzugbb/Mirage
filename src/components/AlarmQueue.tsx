@@ -8,12 +8,15 @@ import {
 } from "../alarm-queue";
 import { deviceById, rackForDevice } from "../installation";
 import { unitLabel } from "../catalog";
+import { simulationClock } from "../time-comparison";
 import type { SpatialReading } from "../spatial";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
 import { FocusedResultList } from "./FocusedResultList";
 
 export function AlarmQueue({
   readings,
+  time,
+  returning,
   query,
   onQuery,
   severity,
@@ -29,6 +32,8 @@ export function AlarmQueue({
   onPreview,
 }: {
   readings: Map<string, SpatialReading>;
+  time: number;
+  returning: boolean;
   query: string;
   onQuery: (query: string) => void;
   severity: AlarmSeverity;
@@ -51,17 +56,24 @@ export function AlarmQueue({
       ? visit
       : null;
   const search = useRef<HTMLInputElement>(null);
+  const restored = useRef<AlarmVisit | null>(null);
   useLayoutEffect(() => {
     if (!visible || !host.current) return;
     host.current.scrollTop = scroll.current;
-    if (!restoreRevision || !returned) return;
+    if (!restoreRevision || !returned || restored.current === returned) return;
+    restored.current = returned;
     const button = host.current.querySelector<HTMLButtonElement>(
       `[data-alarm-id="${returned.id}"]`,
     );
     (button ?? search.current)?.focus({ preventScroll: true });
-    if (button) button.scrollIntoView({ block: "nearest" });
-    else host.current.scrollTop = 0;
-  }, [visible, restoreRevision, scroll]);
+    if (!button) host.current.scrollTop = 0;
+    else {
+      const row = button.getBoundingClientRect();
+      const list = host.current.getBoundingClientRect();
+      if (row.bottom <= list.top || row.top >= list.bottom)
+        button.scrollIntoView({ block: "nearest" });
+    }
+  }, [visible, restoreRevision, returned, scroll]);
   const watchResult = useResultFocusFallback(search);
   return (
     <section className="alarm-queue" aria-label="当前告警设备">
@@ -76,6 +88,7 @@ export function AlarmQueue({
               if (event.nativeEvent.isComposing) return;
               if (
                 event.key === "Enter" &&
+                !returning &&
                 query.trim() &&
                 queue.rows.length === 1
               ) {
@@ -124,7 +137,9 @@ export function AlarmQueue({
         {query.trim() && queue.all.length > 0 && (
           <p className="alarm-queue-count" role="status">
             匹配 {queue.rows.length} 台
-            {queue.rows.length === 1 && <span> · Enter 预览设备</span>}
+            {!returning && queue.rows.length === 1 && (
+              <span> · Enter 预览设备</span>
+            )}
           </p>
         )}
       </div>
@@ -144,16 +159,16 @@ export function AlarmQueue({
             <small>
               {rackForDevice(followup.id).name} · {unitLabel(followup.id)}
             </small>
+            <p>{alarmVisitLabel(followup)}</p>
             <p>
-              {alarmVisitLabel(followup)}。
+              回看 {simulationClock(time)} ·{" "}
               {alarmCurrentStatus(readings.get(followup.id))}
               {queue.all.some((row) => row.device.id === followup.id) &&
-                "，未匹配当前筛选"}
-              。
+                " · 未匹配当前筛选"}
             </p>
             <button
               ref={watchResult}
-              disabled={!ready}
+              disabled={!ready || returning}
               onClick={() => onPreview(followup.id, followup)}
             >
               继续排查
@@ -165,13 +180,17 @@ export function AlarmQueue({
             key={device.id}
             aria-label={`${device.name}告警`}
             className={selected === device.id ? "selected" : ""}
+            data-returned={returned?.id === device.id || undefined}
           >
             <button
               ref={watchResult}
               className="alarm-queue-preview"
               data-alarm-id={device.id}
               aria-pressed={selected === device.id}
-              onClick={() => onSelect(device.id)}
+              aria-disabled={returning || undefined}
+              onClick={() => {
+                if (!returning) onSelect(device.id);
+              }}
             >
               <strong>
                 {device.name}
@@ -191,6 +210,7 @@ export function AlarmQueue({
               <button
                 ref={watchResult}
                 className="alarm-queue-details"
+                disabled={returning}
                 onClick={() => onPreview(device.id)}
               >
                 查看告警详情

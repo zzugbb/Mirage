@@ -1465,7 +1465,11 @@ export function Workspace() {
     camera: TaskViewMemory | null;
   } | null>(null);
   const roomSearchReturning = !!roomSearchReturn;
-  const listLevel = roomSearchReturning ? "room" : state.level;
+  const [alarmReturn, setAlarmReturn] = useState<{
+    camera: TaskViewMemory | null;
+  } | null>(null);
+  const returningToRoomList = roomSearchReturning || !!alarmReturn;
+  const listLevel = returningToRoomList ? "room" : state.level;
   const listState = useMemo(
     () => (listLevel === state.level ? state : { ...state, level: listLevel }),
     [state, listLevel],
@@ -1489,7 +1493,6 @@ export function Workspace() {
     | null
   >(null);
   const [alarmReturned, setAlarmReturned] = useState<AlarmVisit | null>(null);
-  const [alarmReturning, setAlarmReturning] = useState(false);
   const [alarmRestore, setAlarmRestore] = useState(0);
   const alarmScroll = useRef(0);
   const [layoutViewRevision, setLayoutViewRevision] = useState(0);
@@ -1895,7 +1898,7 @@ export function Workspace() {
   const [onlyAlarms, setOnlyAlarms] = useState(false);
   const alarmResultRef =
     state.level === "rack" && onlyAlarms ? watchResourceResult : undefined;
-  const roomAlarms = state.level === "room" && layer === "alarms";
+  const roomAlarms = listLevel === "room" && layer === "alarms";
   const navigationView = roomAlarms
     ? onlyAlarms
       ? "alarms"
@@ -2455,7 +2458,7 @@ export function Workspace() {
       ? feedback
       : null;
   const ready = !!currentFeedback?.settled;
-  const roomSearchReturnStatus = roomSearchReturning
+  const roomListReturnStatus = returningToRoomList
     ? state.level === "room"
       ? "正在切回机房视角"
       : [
@@ -2470,13 +2473,11 @@ export function Workspace() {
         : "正在归位设备"
     : null;
   useEffect(() => {
-    if (
-      roomSearchReturning &&
-      !review.pendingId &&
-      (state.level !== "room" || ready)
-    )
-      setRoomSearchReturn(null);
-  }, [roomSearchReturning, review.pendingId, state.level, ready]);
+    if (!returningToRoomList || review.pendingId) return;
+    if (state.level === "room" && !ready) return;
+    setRoomSearchReturn(null);
+    setAlarmReturn(null);
+  }, [returningToRoomList, review.pendingId, state.level, ready]);
   // 已在本柜安装位时，可以接着打开该设备，镜头直接过渡到检视台。
   const openMountedDeviceReady =
     state.level === "rack" &&
@@ -2982,7 +2983,6 @@ export function Workspace() {
   const activeAlarmVisit =
     alarmVisit &&
     (!ready ||
-      alarmReturning ||
       alarmVisit.retainedAt === selected ||
       activeInletAirflowVisit?.id === alarmVisit.id ||
       alarmVisitIncludes(alarmVisit, selected, state.deviceId))
@@ -3005,40 +3005,13 @@ export function Workspace() {
     inspectedAlarm
   );
   useEffect(() => {
-    if (!alarmVisit || alarmReturning || !ready) return;
+    if (!alarmVisit || !ready) return;
     if (!activeAlarmVisit) {
       setAlarmVisit(null);
     } else if (alarmVisit.retainedAt && alarmVisit.retainedAt !== selected) {
       setAlarmVisit({ ...alarmVisit, retainedAt: undefined });
     }
-  }, [alarmVisit, activeAlarmVisit, alarmReturning, ready, selected]);
-  useEffect(() => {
-    if (
-      !alarmReturning ||
-      !alarmVisit ||
-      state.level !== "room" ||
-      !ready ||
-      review.pendingId
-    )
-      return;
-    control({ type: "pick", id: alarmVisit.id });
-    control({ type: "layer", layer: "alarms" });
-    control({ type: "analysis", value: false });
-    setMetric("temperature");
-    setRackView("list");
-    setOnlyAlarms(true);
-    skipNavigationSearch.current = !nav;
-    setNav(true);
-    if (matchMedia("(max-width: 1099px)").matches) setInspector(false);
-    else setInspector(alarmVisit.inspector);
-    setAlarmQuery(alarmVisit.query);
-    setAlarmSeverity(alarmVisit.filter);
-    alarmScroll.current = alarmVisit.scroll;
-    setAlarmReturned(alarmVisit);
-    setAlarmRestore((value) => value + 1);
-    setAlarmReturning(false);
-    setAlarmVisit(null);
-  }, [alarmReturning, alarmVisit, state.level, ready, review.pendingId, nav]);
+  }, [alarmVisit, activeAlarmVisit, ready, selected]);
   useEffect(() => {
     if (
       !layoutReturning ||
@@ -3842,11 +3815,11 @@ export function Workspace() {
       origin.inspector && !matchMedia("(max-width: 1099px)").matches,
     );
     control({ type: "analysis", value: false });
-    control({ type: "return-room-search", id: origin.id, level: "room" });
+    control({ type: "return-room-list", id: origin.id, level: "room" });
   };
   const selectObject = useCallback(
     (id: string, enter = false) => {
-      if (roomSearchReturning) return;
+      if (returningToRoomList) return;
       if (
         enter &&
         state.level === "device" &&
@@ -3924,7 +3897,7 @@ export function Workspace() {
       state.deviceId,
       state.doorOpen,
       state.rearDoorOpen,
-      roomSearchReturning,
+      returningToRoomList,
       rackView,
       navigationView,
       nav,
@@ -3974,7 +3947,7 @@ export function Workspace() {
       showDetails = true,
     } = {},
   ) => {
-    if (roomSearchReturning) return;
+    if (returningToRoomList) return;
     rememberInspectionFocus(showDetails);
     setAirflowVisit(null);
     setNetworkLinkId((current) =>
@@ -5507,7 +5480,7 @@ export function Workspace() {
     if (
       (review.pendingId || review.pendingEndpoint) &&
       (feedback?.settled ||
-        (roomSearchReturning &&
+        (returningToRoomList &&
           review.pendingId === "room-01" &&
           feedback?.structureSettled)) &&
       feedback.key === presentationKey(state)
@@ -5518,7 +5491,7 @@ export function Workspace() {
     review.pendingEndpoint,
     feedback,
     state,
-    roomSearchReturning,
+    returningToRoomList,
   ]);
   useEffect(() => {
     if (!state.playing) return;
@@ -5578,7 +5551,7 @@ export function Workspace() {
           collapseNavigation();
         else if (review.analysis) returnToDetails();
         else if (inspector) collapseInspector();
-        else if (!roomSearchReturning) dispatch({ type: "back" });
+        else if (!returningToRoomList) dispatch({ type: "back" });
       }
       if (
         target?.closest(
@@ -5586,7 +5559,7 @@ export function Workspace() {
         )
       )
         return;
-      if (!roomSearchReturning && event.key.toLowerCase() === "f") {
+      if (!returningToRoomList && event.key.toLowerCase() === "f") {
         control({ type: "focus-resource", id: selected });
       }
     };
@@ -5604,7 +5577,7 @@ export function Workspace() {
     collapseNavigation,
     campusScope,
     cancelCampusNavigation,
-    roomSearchReturning,
+    returningToRoomList,
   ]);
   const load = (next: WorkspaceShot) => {
     cancelCampusNavigation();
@@ -5640,7 +5613,7 @@ export function Workspace() {
     setAlarmSeverity("all");
     setAlarmVisit(null);
     setAlarmReturned(null);
-    setAlarmReturning(false);
+    setAlarmReturn(null);
     setAlarmRestore(0);
     alarmScroll.current = 0;
     setLayoutBoundary(false);
@@ -6601,16 +6574,36 @@ export function Workspace() {
     taskReturns.push({
       group: "告警排查往返",
       label: `← 返回告警列表 · ${deviceById(activeAlarmVisit.id)?.name}`,
-      disabled: !ready || alarmReturning,
+      disabled: !ready,
+      escapeReturns: true,
       onReturn: () => {
+        if (review.pendingId || review.pendingEndpoint) return;
+        const origin = activeAlarmVisit;
         clearInletInspection();
-        setAlarmReturning(true);
-        if (state.level !== "room")
-          control({ type: "open-resource", id: "room-01" });
+        inspectionFocus.current = null;
+        skipNavigationSearch.current = !nav;
+        setAlarmReturn({
+          camera: origin.camera ? { ...origin.camera, direct: true } : null,
+        });
+        control({ type: "return-room-list", id: origin.id, level: "room" });
+        control({ type: "layer", layer: "alarms" });
+        control({ type: "analysis", value: false });
+        setMetric("temperature");
+        setRackView("list");
+        setOnlyAlarms(true);
+        setNav(true);
+        setInspector(
+          origin.inspector && !matchMedia("(max-width: 1099px)").matches,
+        );
+        setAlarmQuery(origin.query);
+        setAlarmSeverity(origin.filter);
+        alarmScroll.current = origin.scroll;
+        setAlarmReturned(origin);
+        setAlarmRestore((value) => value + 1);
+        setAlarmVisit(null);
       },
       end: {
         label: "结束告警排查",
-        disabled: alarmReturning,
         onClick: () => setAlarmVisit(null),
       },
     });
@@ -6721,7 +6714,7 @@ export function Workspace() {
     }
     if (state.level === "room") {
       setAlarmVisit(null);
-      setAlarmReturning(false);
+      setAlarmReturn(null);
       setLayoutVisit(null);
       setLayoutReturning(false);
       clearInletInspection();
@@ -6852,7 +6845,7 @@ export function Workspace() {
                       i === scenePath.length - 1 ? "location" : undefined
                     }
                     ref={item === campusRoomId ? roomPathButton : undefined}
-                    disabled={roomSearchReturning}
+                    disabled={returningToRoomList}
                     onClick={() => {
                       if (item === campusRoomId && cancelCampusNavigation())
                         return;
@@ -6901,7 +6894,7 @@ export function Workspace() {
           <button
             ref={analysisOpener}
             className="study-clock-action"
-            disabled={roomSearchReturning}
+            disabled={returningToRoomList}
             onClick={() => {
               cancelCampusNavigation();
               analyze();
@@ -7045,6 +7038,7 @@ export function Workspace() {
                 <button
                   key={view}
                   aria-pressed={navigationView === view}
+                  disabled={!!alarmReturn}
                   onClick={() => chooseResourcePresentation(view)}
                 >
                   {state.level === "room" && view === "space"
@@ -7122,6 +7116,8 @@ export function Workspace() {
           {alarmQueueVisible ? (
             <AlarmQueue
               readings={spatial.readings}
+              time={state.time}
+              returning={!!alarmReturn}
               query={alarmQuery}
               onQuery={setAlarmQuery}
               severity={alarmSeverity}
@@ -8040,7 +8036,7 @@ export function Workspace() {
                       title={description}
                       aria-description={description}
                       aria-pressed={workspaceEntry.id === entry.id}
-                      disabled={roomSearchReturning}
+                      disabled={returningToRoomList}
                       onClick={() => chooseWorkspaceEntry(entry)}
                     >
                       {entry.name}
@@ -8057,7 +8053,7 @@ export function Workspace() {
               (layoutReturning && layoutVisit?.origin) ||
               registerReturn ||
               aisleReturn ||
-              (alarmReturning && alarmVisit) ||
+              alarmReturn ||
               (portReturning && portVisit) ||
               (networkMapReturning && networkMapVisit) ||
               (comparisonReturning && comparisonVisit) ||
@@ -8370,7 +8366,7 @@ export function Workspace() {
             onTakeover={takeover}
             compactTools
             access={
-              !roomSearchReturning &&
+              !returningToRoomList &&
               (!inspector || nav) &&
               (stageDetailsAvailable || taskReturns.length > 0) && (
                 <div className="study-stage-access" ref={stageAccessRef}>
@@ -8391,12 +8387,12 @@ export function Workspace() {
               )
             }
             controls={
-              roomSearchReturnStatus ? (
+              roomListReturnStatus ? (
                 <div
                   className="review-object-actions room-search-return-status"
                   role="status"
                 >
-                  <strong>{roomSearchReturnStatus}</strong>
+                  <strong>{roomListReturnStatus}</strong>
                   <small>可继续查找和筛选</small>
                 </div>
               ) : smokeVisit &&
@@ -9290,7 +9286,7 @@ export function Workspace() {
         {inspector && (
           <aside
             ref={inspectorRef}
-            inert={roomSearchReturning}
+            inert={returningToRoomList}
             className={`study-inspector ${review.analysis ? "is-analysis" : ""}`}
             key={
               (entranceView || leakView) && !review.analysis
