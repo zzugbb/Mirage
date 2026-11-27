@@ -153,6 +153,10 @@ export function RoomSpaceComparison({
         const id = rack.rack.id;
         const expanded = expandedId === id;
         const current = expanded && range?.rackId === id ? range : null;
+        const hasCandidates = rack.candidates.length > 0;
+        const unknownRange = hasCandidates
+          ? null
+          : (current ?? rack.unknown[0]);
         return (
           <article
             key={id}
@@ -167,7 +171,7 @@ export function RoomSpaceComparison({
             >
               <strong>{rack.rack.name}</strong>
               <span>
-                {singleRack && rack.candidates.length
+                {singleRack
                   ? ""
                   : rack.candidates.length
                     ? `${rack.candidates.length} 个候选`
@@ -194,7 +198,9 @@ export function RoomSpaceComparison({
               {current && (
                 <i
                   className="room-space-mark"
-                  style={{ gridColumn: `${current.first} / span ${size}` }}
+                  style={{
+                    gridColumn: `${current.first} / span ${current.last - current.first + 1}`,
+                  }}
                 />
               )}
             </div>
@@ -203,7 +209,7 @@ export function RoomSpaceComparison({
             </p>
             {expanded && (
               <div id={`space-${id}`} className="room-space-options">
-                {current ? (
+                {hasCandidates && current ? (
                   <>
                     <label>
                       候选范围
@@ -229,7 +235,42 @@ export function RoomSpaceComparison({
                     </button>
                   </>
                 ) : (
-                  <p>本柜没有连续 {size}U 的可分配区间。</p>
+                  <>
+                    <div className="room-space-empty">
+                      <p>已登记范围内没有连续 {size}U 候选。</p>
+                      <small>最长连续可分配 {rack.longestAvailable}U</small>
+                      <small>
+                        {rack.unknownUnits
+                          ? `另有 ${rack.unknownUnits}U 配置未知，待核实。`
+                          : "本柜各 U 位的配置状态均已知。"}
+                      </small>
+                    </div>
+                    {unknownRange && (
+                      <>
+                        <label>
+                          配置未知范围
+                          <select
+                            value={unknownRange.first}
+                            onChange={(e) => onStart(Number(e.target.value))}
+                          >
+                            {rack.unknown.map((segment) => (
+                              <option key={segment.first} value={segment.first}>
+                                {spaceRangeLabel(segment)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          ref={entry}
+                          className="room-space-enter"
+                          disabled={!ready}
+                          onClick={() => onInspect(unknownRange)}
+                        >
+                          进柜核对依据 ↗
+                        </button>
+                      </>
+                    )}
+                  </>
                 )}
               </div>
             )}

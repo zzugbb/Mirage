@@ -95,6 +95,27 @@ test("机房的 1U、2U 和 4U 候选只包含连续可分配登记，查找与�
     ],
   );
   assert.equal(roomRackCapacity(4, "all", "B04")[0]?.candidates.length, 0);
+  const b03 = roomRackCapacity(4, "row-b", "Ｂ０３")[0]!;
+  assert.equal(b03.candidates.length, 0);
+  assert.equal(b03.longestAvailable, 3);
+  assert.equal(b03.unknownUnits, 13);
+  assert.deepEqual(
+    b03.unknown.map(({ first, last }) => [first, last]),
+    [
+      [42, 42],
+      [40, 40],
+      [17, 18],
+      [13, 14],
+      [8, 10],
+      [5, 6],
+      [1, 2],
+    ],
+  );
+  assert.equal(
+    inspectRackCapacity(b03.unknown.find(({ first }) => first === 40)!)
+      ?.segments[0]?.status,
+    "unknown",
+  );
   assert.equal(roomRackCapacity(1, "all", "missing-rack").length, 0);
   assert.equal(roomRackCapacity(2, "missing-row").length, 0);
 });

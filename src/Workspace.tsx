@@ -1867,12 +1867,14 @@ export function Workspace() {
     () => roomRackCapacity(comparisonSize, comparisonRow, comparisonQuery),
     [comparisonSize, comparisonRow, comparisonQuery],
   );
-  const comparisonCandidates = roomCapacity.find(
+  const comparisonEntry = roomCapacity.find(
     (entry) => entry.rack.id === comparisonRack,
-  )?.candidates;
+  );
+  const comparisonCandidates = comparisonEntry?.candidates;
   const roomCapacityRange =
     comparisonCandidates?.find((range) => range.first === comparisonStart) ??
     comparisonCandidates?.[0] ??
+    comparisonEntry?.unknown.find((range) => range.first === comparisonStart) ??
     null;
   const [expanded, setExpanded] = useState<string[]>([]);
   const [resourceFilter, setFilter] = useState<ResourceFilter>("all");
@@ -3351,8 +3353,11 @@ export function Workspace() {
     state.level === "room" &&
     navigationView === "inlet" &&
     (entity.kind === "device" || entity.kind === "rack");
+  const roomUnknownDetailsInNav =
+    nav && !!roomRange && comparisonCandidates?.length === 0;
   const stageDetailsAvailable =
-    (!review.analysis && !inletDetailsInNav) || !!capacityRange;
+    !roomUnknownDetailsInNav &&
+    ((!review.analysis && !inletDetailsInNav) || !!capacityRange);
   useEffect(() => {
     if (!rangeReturning.current || rangeView || !ready) return;
     rangeReturning.current = false;
@@ -7446,7 +7451,10 @@ export function Workspace() {
                 selectObject(range.rackId, true);
                 control({ type: "layer", layer: "overview" });
                 openObjectDetails();
-                setSpaceSize(comparisonSize);
+                const height = range.last - range.first + 1;
+                setSpaceSize(
+                  [1, 2, 4].includes(height) ? height : comparisonSize,
+                );
                 setQuery(spaceRangeLabel(range));
                 setOnlyAlarms(false);
               }}

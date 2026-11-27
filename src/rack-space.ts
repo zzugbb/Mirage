@@ -114,16 +114,31 @@ export function roomRackCapacity(size: number, rowId = "all", query = "") {
         if (segment.status === "available")
           for (let u = segment.first; u <= segment.last; u++) available.add(u);
       }
+      const unknown = layout.segments.filter(
+        (segment) => segment.status === "unknown",
+      );
       const candidates: RackUnitRange[] = [];
-      if (Number.isInteger(size) && size > 0 && size <= layout.units) {
-        let consecutive = 0;
-        for (let unit = 1; unit <= layout.units; unit++) {
-          consecutive = available.has(unit) ? consecutive + 1 : 0;
-          if (consecutive >= size)
-            candidates.push({ rackId: id, first: unit - size + 1, last: unit });
-        }
+      const validSize =
+        Number.isInteger(size) && size > 0 && size <= layout.units;
+      let consecutive = 0;
+      let longestAvailable = 0;
+      for (let unit = 1; unit <= layout.units; unit++) {
+        consecutive = available.has(unit) ? consecutive + 1 : 0;
+        longestAvailable = Math.max(longestAvailable, consecutive);
+        if (validSize && consecutive >= size)
+          candidates.push({ rackId: id, first: unit - size + 1, last: unit });
       }
-      return { ...layout, candidates, availableUnits: available.size };
+      return {
+        ...layout,
+        candidates,
+        availableUnits: available.size,
+        longestAvailable,
+        unknown,
+        unknownUnits: unknown.reduce(
+          (total, segment) => total + segment.last - segment.first + 1,
+          0,
+        ),
+      };
     });
 }
 
