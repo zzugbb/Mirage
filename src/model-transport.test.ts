@@ -31,6 +31,29 @@ test("原生解包还原 GLB 原字节；服务已解包时不重复处理", asy
   assert.deepEqual(calls, [asset.url, asset.url]);
 });
 
+test("首部跨响应分块时仍能识别压缩模型和已解包模型", async (t) => {
+  let bytes: Uint8Array;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(bytes.subarray(0, 1));
+            controller.enqueue(bytes.subarray(1, 2));
+            controller.enqueue(bytes.subarray(2));
+            controller.close();
+          },
+        }),
+      ),
+  );
+  for (bytes of [packed, new Uint8Array(raw)]) {
+    const result = await fetchModelBytes(asset, new AbortController().signal);
+    assert.deepEqual(result.data, raw);
+  }
+});
+
 test("缺少原生能力或不支持 gzip 时只请求原始兼容资源", async (t) => {
   const Native = globalThis.DecompressionStream;
   const calls: string[] = [];
@@ -80,6 +103,7 @@ test("损坏、截断、HTTP 失败或长度不符明确失败，不静默重下
   });
   for (response of [
     new Response(packed.subarray(0, 15)),
+    new Response(gzipSync(Buffer.concat([Buffer.from(raw), Buffer.alloc(8)]))),
     new Response("bad"),
     new Response(raw.slice(0, 15)),
     new Response(null, { status: 503 }),

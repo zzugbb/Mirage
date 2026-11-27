@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 const frameBudget = 7;
-const pixelsPerUpload = 1024 * 1024;
+const pixelsPerUpload = 2 * 1024 * 1024;
 
 export function nextHardwareFrame(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -43,6 +43,7 @@ export async function prepareHardwareTextures(
     started = performance.now();
   };
   const tile = new THREE.Texture();
+  const region = new THREE.Box2();
   const offset = new THREE.Vector2();
   for (const texture of textures) {
     await yieldFrame();
@@ -68,25 +69,19 @@ export async function prepareHardwareTextures(
     } finally {
       texture.source.dataReady = true;
     }
-    for (let y = 0; y < image.height; y += rowsPerUpload) {
-      await yieldFrame();
-      const rows = Math.min(rowsPerUpload, image.height - y);
-      const bitmap = await createImageBitmap(image, 0, y, image.width, rows, {
-        colorSpaceConversion: "none",
-        premultiplyAlpha: "none",
-      });
-      try {
-        signal.throwIfAborted();
-        if (renderer.getContext().isContextLost())
-          throw Error("图形场景正在恢复");
-        tile.image = bitmap;
-        texture.generateMipmaps = generateMipmaps && y + rows === image.height;
-        renderer.copyTextureToTexture(tile, texture, null, offset.set(0, y));
-      } finally {
-        texture.generateMipmaps = generateMipmaps;
-        tile.image = null;
-        bitmap.close();
+    tile.image = image;
+    try {
+      for (let y = 0; y < image.height; y += rowsPerUpload) {
+        await yieldFrame();
+        const end = Math.min(image.height, y + rowsPerUpload);
+        region.min.set(0, y);
+        region.max.set(image.width, end);
+        texture.generateMipmaps = generateMipmaps && end === image.height;
+        renderer.copyTextureToTexture(tile, texture, region, offset.set(0, y));
       }
+    } finally {
+      texture.generateMipmaps = generateMipmaps;
+      tile.image = null;
     }
   }
   while (shadersReady && !shadersReady()) {
