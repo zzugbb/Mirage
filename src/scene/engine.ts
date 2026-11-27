@@ -2188,6 +2188,11 @@ export class SceneEngine {
     this.clearRangeView();
     this.clearAirflowView();
     this.moving = false;
+    if (this.benchCameraElapsed !== null) {
+      const distance = this.camera.position.distanceTo(this.controls.target);
+      this.controls.minDistance = Math.min(this.controls.minDistance, distance);
+      this.controls.maxDistance = Math.max(this.controls.maxDistance, distance);
+    }
     this.benchCameraElapsed = null;
     this.lastManualInteraction = performance.now();
   };
@@ -3649,9 +3654,18 @@ export class SceneEngine {
       !this.reducedMotion &&
       time - this.lastManualInteraction > 4000;
     this.updatingControls = true;
+    const { minDistance, maxDistance } = this.controls;
+    if (this.benchCameraElapsed !== null) {
+      // 飞向检视台时先让镜头到达当前插值位置，避免轨道立刻收紧到终点范围。
+      const distance = this.camera.position.distanceTo(this.controls.target);
+      this.controls.minDistance = Math.min(minDistance, distance);
+      this.controls.maxDistance = Math.max(maxDistance, distance);
+    }
     const controlsMoved = this.controls.update(
       this.state.level === "room" ? delta : undefined,
     );
+    this.controls.minDistance = minDistance;
+    this.controls.maxDistance = maxDistance;
     this.updatingControls = false;
     this.adaptDeviceOrbit();
     // 机房远景使用更大的近裁面，给毫米级装配面留出深度精度。
