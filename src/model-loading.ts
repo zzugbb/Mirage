@@ -47,12 +47,8 @@ export class ModelLoading {
   ensure(ids: readonly ModelAssetId[]) {
     return this.run(ids.filter((id) => this.state[id] === "idle"));
   }
-  retry() {
-    return this.run(
-      modelAssets
-        .filter(({ id }) => this.state[id] === "failed")
-        .map(({ id }) => id),
-    );
+  retry(ids = modelAssets.map(({ id }) => id)) {
+    return this.run(ids.filter((id) => this.state[id] === "failed"));
   }
   private async run(ids: ModelAssetId[]) {
     if (this.closed) return;

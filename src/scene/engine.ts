@@ -522,8 +522,8 @@ export class SceneEngine {
     void this.assetLoader.ensure(requestedModels(state));
   }
 
-  retryModels() {
-    void this.assetLoader.retry();
+  retryModels(ids?: ModelAssetId[]) {
+    void this.assetLoader.retry(ids);
   }
 
   async loadEnhancedModel(id: ModelAssetId, signal: AbortSignal) {

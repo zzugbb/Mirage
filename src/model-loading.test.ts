@@ -65,11 +65,13 @@ test("多项失败可分别恢复；重试并发互斥且不会重下已就绪�
   );
   await loads.ensure(allModels);
   retry = true;
-  const first = loads.retry(),
-    second = loads.retry();
+  const first = loads.retry(["server-1u", "switch-1u"]),
+    second = loads.retry(["server-1u"]);
   wait.resolve();
   await Promise.all([first, second]);
   assert.equal(calls.filter((id) => id === "server-1u").length, 2);
+  assert.equal(calls.filter((id) => id === "server-2u").length, 1);
+  await loads.retry();
   assert.equal(calls.filter((id) => id === "server-2u").length, 2);
   assert.equal(loads.state["server-1u"], "ready");
   assert.equal(loads.state["server-2u"], "failed");

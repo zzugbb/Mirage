@@ -3492,6 +3492,47 @@ export function Workspace() {
     scroll: number;
   } | null>(null);
   const roomSearchFocus = useRef<typeof roomSearchOrigin.current>(null);
+  const [rackDeviceVisit, setRackDeviceVisit] = useState<{
+    id: string;
+    camera: TaskViewMemory | null;
+    query: string;
+    filter: ResourceFilter;
+    onlyAlarms: boolean;
+    scroll: number;
+    inspector: boolean;
+    doorOpen: boolean;
+    rearDoorOpen: boolean;
+    returning: boolean;
+  } | null>(null);
+  const rackDeviceFocus = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (
+      !rackDeviceVisit?.returning ||
+      !nav ||
+      state.level !== "rack" ||
+      selected !== rackDeviceVisit.id ||
+      rackDeviceFocus.current !== rackDeviceVisit.id
+    )
+      return;
+    const row = navigationRef.current?.querySelector<HTMLButtonElement>(
+      `.rack-installation [data-device="${rackDeviceVisit.id}"]`,
+    );
+    const list = row?.closest<HTMLElement>(".rack-installation-scroll");
+    if (!row || !list) return;
+    rackDeviceFocus.current = null;
+    list.scrollTop = rackDeviceVisit.scroll;
+    row.focus({ preventScroll: true });
+  }, [rackDeviceVisit, nav, state.level, selected]);
+  useEffect(() => {
+    if (
+      ready &&
+      rackDeviceVisit &&
+      (state.level !== "device" || rackDeviceVisit.id !== state.deviceId)
+    ) {
+      rackDeviceFocus.current = null;
+      setRackDeviceVisit(null);
+    }
+  }, [ready, rackDeviceVisit, state.level, state.deviceId]);
   useEffect(() => {
     const origin = roomSearchOrigin.current;
     if (!origin) return;
@@ -3695,8 +3736,63 @@ export function Workspace() {
     },
     [roomResourceList, query, filter, rows, inspector],
   );
+  const returnRackDevice = useCallback(() => {
+    const origin = rackDeviceVisit;
+    if (!origin || origin.returning) return;
+    rackDeviceFocus.current = origin.id;
+    setRackDeviceVisit({ ...origin, returning: true });
+    setRackView("installation");
+    setQuery(origin.query);
+    setFilter(origin.filter);
+    setOnlyAlarms(origin.onlyAlarms);
+    skipNavigationSearch.current = !nav;
+    setNav(true);
+    setInspector(
+      origin.inspector && !matchMedia("(max-width: 1099px)").matches,
+    );
+    control({ type: "analysis", value: false });
+    dispatch({ type: "navigate", level: "rack", id: origin.id });
+    dispatch({ type: "door", open: origin.doorOpen });
+    dispatch({ type: "rear-door", open: origin.rearDoorOpen });
+    control({ type: "pick", id: origin.id });
+  }, [rackDeviceVisit, nav, control, dispatch]);
   const selectObject = useCallback(
     (id: string, enter = false) => {
+      if (
+        enter &&
+        state.level === "device" &&
+        rackDeviceVisit?.id === state.deviceId &&
+        id === rackForDevice(state.deviceId).id
+      ) {
+        returnRackDevice();
+        return;
+      }
+      if (
+        enter &&
+        state.level === "rack" &&
+        navigationView === "installation" &&
+        !roomSearchOrigin.current &&
+        deviceById(id)?.rackId === rackForDevice(state.deviceId).id &&
+        nav
+      ) {
+        const row = navigationRef.current?.querySelector<HTMLButtonElement>(
+          `.rack-installation button[data-device="${id}"]`,
+        );
+        const list = row?.closest<HTMLElement>(".rack-installation-scroll");
+        if (list)
+          setRackDeviceVisit({
+            id,
+            camera: captureTaskView.current?.("rack") ?? null,
+            query,
+            filter,
+            onlyAlarms,
+            scroll: list.scrollTop,
+            inspector,
+            doorOpen: state.doorOpen,
+            rearDoorOpen: state.rearDoorOpen,
+            returning: false,
+          });
+      }
       if (enter) rememberInspectionFocus();
       setAirflowVisit(null);
       setPowerLinkId((current) =>
@@ -3737,7 +3833,17 @@ export function Workspace() {
     [
       state.level,
       state.deviceId,
+      state.doorOpen,
+      state.rearDoorOpen,
       rackView,
+      navigationView,
+      nav,
+      inspector,
+      query,
+      filter,
+      onlyAlarms,
+      rackDeviceVisit,
+      returnRackDevice,
       inletView,
       inspectingInletPair,
       review.analysis,
@@ -6434,8 +6540,18 @@ export function Workspace() {
     taskReturns.push({
       group: "机房名单往返",
       label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.current.id)!.name}`,
-      disabled: !ready,
+      disabled: !!review.pendingId,
+      escapeReturns: true,
       onReturn: () => selectObject("room-01", true),
+    });
+  }
+  if (state.level === "device" && rackDeviceVisit?.id === state.deviceId) {
+    taskReturns.push({
+      group: "安装图往返",
+      label: `← 返回安装图 · ${deviceById(rackDeviceVisit.id)!.name}`,
+      disabled: rackDeviceVisit.returning,
+      escapeReturns: true,
+      onReturn: returnRackDevice,
     });
   }
   const chooseResourcePresentation = (view: ResourceView) => {
@@ -7820,6 +7936,7 @@ export function Workspace() {
               environmentReturn ||
               probeRosterReturn ||
               (powerOverviewReturning && powerOverviewVisit) ||
+              (rackDeviceVisit?.returning && rackDeviceVisit) ||
               (inletReturning && inletInspection) ||
               (inletAirflowReturning && inletAirflowVisit) ||
               blankingRestore ||

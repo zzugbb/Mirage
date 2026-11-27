@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import { modelAssets, type ModelLoadState } from "../model-loading";
+import {
+  modelAssets,
+  type ModelAssetId,
+  type ModelLoadState,
+} from "../model-loading";
 
 function restoreFocusOnRemoval(notice: HTMLDetailsElement | null) {
   if (!notice) return;
@@ -15,21 +19,41 @@ function restoreFocusOnRemoval(notice: HTMLDetailsElement | null) {
 /** 加载状态属于模型资源，不与设备通信、测点质量或告警混用。 */
 export function ModelLoadNotice({
   state,
+  current,
   onRetry,
   onInteract,
 }: {
   state: ModelLoadState;
-  onRetry: () => void;
+  current?: ModelAssetId;
+  onRetry: (ids: ModelAssetId[]) => void;
   onInteract: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const summary = useRef<HTMLElement>(null);
-  const failed = modelAssets.filter(({ id }) => state[id] === "failed").length;
-  const loading = modelAssets.filter(
+  const visibleAssets = modelAssets.filter(({ id }) =>
+    current ? id === current : id === "cooling-01" || id === "power-01",
+  );
+  const failed = visibleAssets
+    .filter(({ id }) => state[id] === "failed")
+    .map(({ id }) => id);
+  const loading = visibleAssets.filter(
     ({ id }) => state[id] === "loading",
   ).length;
-  const requested = modelAssets.filter(({ id }) => state[id] !== "idle").length;
-  if (!failed && !loading && !open) return null;
+  const requested = visibleAssets.filter(
+    ({ id }) => state[id] !== "idle",
+  ).length;
+  if (!failed.length && !loading && !open) return null;
+  const summaryText = current
+    ? failed.length
+      ? "已用简模 · 精模暂不可用"
+      : loading
+        ? "简模可用 · 精模加载中"
+        : "精模已就绪"
+    : failed.length
+      ? `${failed.length} 项模型暂不可用`
+      : loading
+        ? `模型加载中 · ${requested - loading}/${requested}`
+        : "已请求模型就绪";
   return (
     <details
       ref={restoreFocusOnRemoval}
@@ -47,19 +71,17 @@ export function ModelLoadNotice({
         }
       }}
     >
-      <summary ref={summary}>
-        {failed
-          ? `${failed} 项模型暂不可用`
-          : loading
-            ? `模型加载中 · ${requested - loading}/${requested}`
-            : "已请求模型就绪"}
-      </summary>
+      <summary ref={summary}>{summaryText}</summary>
       <div className="model-load-body">
-        {(loading > 0 || failed > 0) && (
-          <p>简模可继续操作，模拟读数照常显示。</p>
+        {(loading > 0 || failed.length > 0) && (
+          <p>
+            {current
+              ? "设备到位后，简模仍可查看和展开。模拟读数照常显示。"
+              : "简模可继续操作，模拟读数照常显示。"}
+          </p>
         )}
         <ul>
-          {modelAssets.map(({ id, name }) => (
+          {visibleAssets.map(({ id, name }) => (
             <li key={id} data-model-id={id} data-status={state[id]}>
               <span>{name}</span>
               <span>
@@ -74,14 +96,14 @@ export function ModelLoadNotice({
             </li>
           ))}
         </ul>
-        {failed > 0 && (
+        {failed.length > 0 && (
           <button
             onClick={() => {
               summary.current?.focus({ preventScroll: true });
-              onRetry();
+              onRetry(failed);
             }}
           >
-            重试失败模型（{failed}）
+            重试失败模型（{failed.length}）
           </button>
         )}
       </div>

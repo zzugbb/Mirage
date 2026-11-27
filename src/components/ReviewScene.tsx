@@ -2870,9 +2870,13 @@ export function ReviewScene({
         </div>
         {!error && (
           <ModelLoadNotice
+            key={state.level === "device" ? model.id : "facilities"}
             state={assets}
+            current={
+              state.level === "device" ? (model.id as ModelAssetId) : undefined
+            }
             onInteract={onTakeover}
-            onRetry={() => engine.current?.retryModels()}
+            onRetry={(ids) => engine.current?.retryModels(ids)}
           />
         )}
         {(inletView ||
