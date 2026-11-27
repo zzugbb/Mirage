@@ -301,6 +301,7 @@ export class SceneEngine {
   private viewportSize = new THREE.Vector2();
   private loop = new SceneLoop((time, delta) => this.animate(time, delta));
   private renderDemand = new RenderDemand();
+  private updatingControls = false;
   private renderView = new Float64Array(32);
   destroyed = false;
   targetPosition = new THREE.Vector3();
@@ -482,7 +483,7 @@ export class SceneEngine {
     this.controls.minDistance = 0.35;
     this.controls.maxDistance = 24;
     this.controls.addEventListener("start", this.cancelFlight);
-    this.controls.addEventListener("change", this.invalidate);
+    this.controls.addEventListener("change", this.onCameraChange);
     this.controls.addEventListener("change", this.hideRackHint);
     this.camera.position.set(13, 11, 16);
     this.controls.target.set(0, 0.8, 0);
@@ -1993,6 +1994,9 @@ export class SceneEngine {
     this.renderDemand.invalidate();
     this.loop.setEnabled(!this.paused && this.contextAvailable);
     this.loop.wake();
+  };
+  private onCameraChange = () => {
+    if (!this.updatingControls) this.invalidate();
   };
   resize() {
     const { width, height } = this.host.getBoundingClientRect();
@@ -3597,10 +3601,12 @@ export class SceneEngine {
       !assemblyBusy &&
       !this.reducedMotion &&
       time - this.lastManualInteraction > 4000;
-    if (!this.paused) {
-      this.controls.update();
-      this.adaptDeviceOrbit();
-    }
+    this.updatingControls = true;
+    const controlsMoved = this.controls.update(
+      this.state.level === "room" ? delta : undefined,
+    );
+    this.updatingControls = false;
+    this.adaptDeviceOrbit();
     // 机房远景使用更大的近裁面，给毫米级装配面留出深度精度。
     const projectionNear =
       this.state.level === "room"
@@ -4138,6 +4144,19 @@ export class SceneEngine {
     }
     const drawn = this.renderDemand.consume(this.renderView, animating);
     if (drawn) this.pipeline.render(delta, frame.relocation, structureBusy);
+    // 自动环绕和模拟播放在机房远景持续绘制；操作、镜头阻尼和机构仍按显示帧更新。
+    if (
+      this.state.level === "room" &&
+      !this.reducedMotion &&
+      (this.autoOrbit || this.state.playing) &&
+      !dockMoving &&
+      !structureBusy &&
+      !this.moving &&
+      !this.models.selection.animating &&
+      !this.pointerStart &&
+      (!controlsMoved || this.controls.autoRotate)
+    )
+      return 32;
     // 补齐终态并让镜头阻尼收敛后休止。环绕开启时保留手动接管后的等待期。
     return (
       drawn ||
@@ -4157,7 +4176,7 @@ export class SceneEngine {
     this.loop.dispose();
     this.observer.disconnect();
     this.controls.removeEventListener("start", this.cancelFlight);
-    this.controls.removeEventListener("change", this.invalidate);
+    this.controls.removeEventListener("change", this.onCameraChange);
     this.controls.removeEventListener("change", this.hideRackHint);
     this.controls.dispose();
     this.motionPreference.removeEventListener(

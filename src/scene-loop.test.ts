@@ -94,6 +94,42 @@ test("帧内资源到达的唤醒不丢失，也不形成并行帧链", () => {
   assert.equal(scheduler.frames.size, 0);
 });
 
+test("环境动效跳过中间帧，操作与资源唤醒可立即更新", () => {
+  const scheduler = clock();
+  const updates: Array<[number, number]> = [];
+  const loop = new SceneLoop(
+    (time, delta) => {
+      updates.push([time, delta]);
+      return time < 140 ? 32 : time === 140;
+    },
+    scheduler.request,
+    scheduler.cancel,
+  );
+
+  loop.wake();
+  scheduler.tick(100);
+  scheduler.tick(111);
+  scheduler.tick(124);
+  scheduler.tick(133);
+  assert.deepEqual(updates, [
+    [100, 0.016],
+    [133, 0.033],
+  ]);
+
+  loop.wake();
+  loop.wake();
+  assert.equal(scheduler.frames.size, 1);
+  scheduler.tick(140);
+  scheduler.tick(150);
+  assert.deepEqual(updates, [
+    [100, 0.016],
+    [133, 0.033],
+    [140, 0.007],
+    [150, 0.01],
+  ]);
+  assert.equal(scheduler.frames.size, 0);
+});
+
 test("隐藏或上下文丢失取消预约，后台通知不唤醒，恢复只预约一次", () => {
   const scheduler = clock(),
     deltas: number[] = [];

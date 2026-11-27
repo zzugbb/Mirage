@@ -8477,6 +8477,7 @@ export function Workspace() {
                           ))}
                         </select>
                         <select
+                          className="controller-check-position"
                           aria-label="控制器核查位置"
                           disabled={!ready}
                           value={pairVisit?.layer?.scopeId ?? ""}

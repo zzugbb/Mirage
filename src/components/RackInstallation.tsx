@@ -291,7 +291,7 @@ export function RackInstallation({
           )}
         </div>
         <p className="rack-installation-boundary">
-          U 位容量见「总览」的空间核查
+          全机房 U 位容量见「空间 → U 位容量」
         </p>
       </div>
       <footer className="rack-installation-selection">

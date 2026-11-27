@@ -8057,6 +8057,30 @@
 .workspace-ui .structure-task-bar:has(.structure-check-scope select) {
   grid-template-columns: auto auto auto;
 }
+.workspace-ui .structure-task-bar:has(select.controller-check-position) {
+  grid-template-columns: minmax(0, max-content) max-content max-content;
+}
+.structure-task-bar:has(.controller-check-position)
+  .structure-task-menu
+  > summary {
+  white-space: nowrap;
+}
+.controller-check-position {
+  min-width: 0;
+}
+@container study-scene (max-width: 530px) {
+  .workspace-ui .structure-task-bar:has(select.controller-check-position) {
+    grid-template-columns: max-content max-content;
+    justify-content: center;
+  }
+  .structure-check-scope:has(.controller-check-position) {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .controller-check-position {
+    max-width: min(15rem, 100%);
+  }
+}
 .structure-check-scope select {
   color: inherit;
   background: #28353e;

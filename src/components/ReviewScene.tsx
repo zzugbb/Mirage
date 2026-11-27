@@ -1462,7 +1462,10 @@ export function ReviewScene({
     }
   }, [layer, presentation.mode, retry]);
   useEffect(() => {
-    if (engine.current) engine.current.pipeline.enabled = quality;
+    const active = engine.current;
+    if (!active) return;
+    active.pipeline.enabled = quality;
+    active.invalidate();
   }, [quality, retry]);
   useEffect(() => {
     if (engine.current) {
@@ -1480,6 +1483,7 @@ export function ReviewScene({
         engine.current.clearMaintenanceView();
       }
       engine.current.autoOrbit = orbit;
+      engine.current.invalidate();
     }
   }, [orbit, retry]);
   useEffect(() => {
