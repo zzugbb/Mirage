@@ -8,6 +8,9 @@ import { qualityNames } from "../status";
 import { ReviewTrend } from "./ReviewTrend";
 import type { TrendMetric } from "../trend-geometry";
 import { AnalysisEvents } from "./AnalysisEvents";
+import { DeviceSampleSummary } from "./DeviceSampleSummary";
+import type { SpatialReading } from "../spatial";
+import { simulationClock } from "../time-comparison";
 
 export function ReviewAnalysis({
   peakProcess,
@@ -20,6 +23,7 @@ export function ReviewAnalysis({
   time,
   cycle,
   component,
+  deviceReading,
   powerOnly = false,
   cooling,
   coolingTarget = "scope",
@@ -42,6 +46,7 @@ export function ReviewAnalysis({
   time: number;
   cycle: number;
   component: boolean;
+  deviceReading?: SpatialReading;
   powerOnly?: boolean;
   cooling?: ReviewPoint[];
   coolingTarget?: "scope" | "device";
@@ -86,7 +91,15 @@ export function ReviewAnalysis({
     <section className="review-analysis" aria-label="时间分析">
       <div className="review-analysis-body">
         {evidenceFirst && evidence}
+        {deviceReading && <DeviceSampleSummary reading={deviceReading} />}
         <div className="review-comparison">
+          {deviceReading && (
+            <p className="device-reading-cursor">
+              {cursor === time
+                ? `曲线显示至 ${simulationClock(time)}`
+                : `曲线游标 ${simulationClock(cursor)} · 场景 ${simulationClock(time)}`}
+            </p>
+          )}
           {series.map(({ metric, label, points }) => {
             const point = points[cursor],
               value = point?.value ?? null;
@@ -106,7 +119,9 @@ export function ReviewAnalysis({
                   ? "无有效值"
                   : point.count > 1
                     ? `有效覆盖 ${point.coverage}/${point.count}`
-                    : null;
+                    : deviceReading
+                      ? "有效"
+                      : null;
             const hasBudget =
               metric === "power" &&
               points.some((point) => point.budget !== undefined);
@@ -120,7 +135,9 @@ export function ReviewAnalysis({
                     {value === null
                       ? "—"
                       : (kilo ? value / 1000 : value).toFixed(kilo ? 2 : 1)}
-                    <small>{unit}</small>
+                    {(value !== null || !deviceReading) && (
+                      <small>{unit}</small>
+                    )}
                   </strong>
                   {status && <small>{status}</small>}
                 </div>

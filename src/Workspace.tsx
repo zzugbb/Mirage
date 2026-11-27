@@ -428,6 +428,7 @@ import { ResourceActions } from "./components/ResourceActions";
 import type { TaskViewMemory } from "./scene/engine";
 import { ReviewScene } from "./components/ReviewScene";
 import { ReviewTrend } from "./components/ReviewTrend";
+import { DeviceSampleSummary } from "./components/DeviceSampleSummary";
 import { InletAssessment } from "./components/InletAssessment";
 import { ReviewAnalysis } from "./components/ReviewAnalysis";
 import type { PresentationPhase, SceneFeedback } from "./mechanics";
@@ -3345,7 +3346,13 @@ export function Workspace() {
     (navigationView === "space" || comparisonVisit || blankingVisit)
       ? spaceRange
       : null);
-  const stageDetailsAvailable = !review.analysis || !!capacityRange;
+  const inletDetailsInNav =
+    nav &&
+    state.level === "room" &&
+    navigationView === "inlet" &&
+    (entity.kind === "device" || entity.kind === "rack");
+  const stageDetailsAvailable =
+    (!review.analysis && !inletDetailsInNav) || !!capacityRange;
   useEffect(() => {
     if (!rangeReturning.current || rangeView || !ready) return;
     rangeReturning.current = false;
@@ -7183,6 +7190,7 @@ export function Workspace() {
               query={inletQuery}
               selected={selected}
               scroll={inletScroll}
+              detailOpener={inletDetailsInNav ? inspectorOpener : undefined}
               ready={ready}
               onRack={(id) => {
                 setInletScope("rack");
@@ -7208,6 +7216,7 @@ export function Workspace() {
                 analyze();
               }}
               onDetails={() => {
+                setInletReturning(false);
                 beginInletInspection(selected);
                 openObjectDetails();
               }}
@@ -10577,6 +10586,11 @@ export function Workspace() {
                     events={events}
                     time={state.time}
                     component={component}
+                    deviceReading={
+                      entity.kind === "device"
+                        ? (reading ?? undefined)
+                        : undefined
+                    }
                     powerOnly={powerFacility}
                     cooling={coolingHistories?.cooling}
                     onViewDeviceAirflow={showAirflow}
@@ -11198,6 +11212,15 @@ export function Workspace() {
                         </div>
                       )}
                     </div>
+                    {entity.kind === "device" && (
+                      <DeviceSampleSummary
+                        reading={reading}
+                        onReplay={(time) => {
+                          dispatch({ type: "seek", time });
+                          analyze();
+                        }}
+                      />
+                    )}
                     <section className="study-trend">
                       <div>
                         <h2>{powerFacility ? "关联输入趋势" : "变化趋势"}</h2>
@@ -11450,7 +11473,8 @@ export function Workspace() {
                 {!fixture && (
                   <details className="study-configuration">
                     <summary>配置与数据说明</summary>
-                    {reading?.quality === "stale" &&
+                    {entity.kind !== "device" &&
+                      reading?.quality === "stale" &&
                       reading.observedAt !== null && (
                         <p>
                           最后有效{component ? "推导" : "观测"} ·{" "}

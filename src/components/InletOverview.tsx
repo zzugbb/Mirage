@@ -12,6 +12,7 @@ import type { SpatialReading } from "../spatial";
 import { clearSearchOnEscape } from "../search-keyboard";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
 import { FocusedResultList } from "./FocusedResultList";
+import { simulationClock } from "../time-comparison";
 
 const valueText = (value: number | null) =>
   value === null ? "—" : `${value.toFixed(1)} °C`;
@@ -30,6 +31,7 @@ export function InletOverview({
   onFilter,
   selected,
   scroll,
+  detailOpener,
   ready,
   onRack,
   onQuery,
@@ -56,6 +58,7 @@ export function InletOverview({
   onFilter: (value: InletOverviewFilter) => void;
   selected: string;
   scroll: RefObject<number>;
+  detailOpener?: RefObject<HTMLButtonElement | null>;
   ready: boolean;
   onRack: (id: string) => void;
   onQuery: (value: string) => void;
@@ -76,6 +79,9 @@ export function InletOverview({
   const current = all.find((r) => r.rack.id === rackId) ?? all[0];
   const rows = inletOverviewRows(all, rackId, scope, order);
   const device = all.flatMap((r) => r.rows).find((d) => d.id === selected);
+  const reading = device && readings.get(device.id);
+  const sampledAt =
+    reading?.observedAt != null ? simulationClock(reading.observedAt) : null;
   const reference = all
     .flatMap((r) => r.rows)
     .find((d) => d.id === referenceId);
@@ -93,7 +99,12 @@ export function InletOverview({
       return;
     focusedRevision.current = restoreRevision;
     host.current.scrollTop = scroll.current;
-    if (document.activeElement?.closest(".study-layer-control nav")) return;
+    if (
+      document.activeElement?.closest(
+        ".study-layer-control nav, .inlet-overview",
+      )
+    )
+      return;
     const target =
       host.current.querySelector<HTMLElement>(
         '.inlet-device-list button[aria-pressed="true"]',
@@ -294,20 +305,21 @@ export function InletOverview({
           ))}
         </FocusedResultList>
         {!rows.length && (
-          <p role="status">
-            当前范围没有匹配设备。调整范围或
-            <button
-              ref={watchResult}
-              onClick={() => {
-                search.current?.focus();
-                onQuery("");
-                onFilter("all");
-              }}
-            >
-              清除查找与数据筛选
-            </button>
-            。
-          </p>
+          <div className="inlet-empty-results">
+            <p role="status">当前范围没有匹配设备。</p>
+            {(filter !== "all" || query.trim()) && (
+              <button
+                ref={watchResult}
+                onClick={() => {
+                  search.current?.focus();
+                  if (filter === "all") onQuery("");
+                  else onFilter("all");
+                }}
+              >
+                {filter === "all" ? "清除查找" : "显示全部数据状态"}
+              </button>
+            )}
+          </div>
         )}
       </div>
       {(device || selected === current.rack.id || reference) && (
@@ -328,12 +340,24 @@ export function InletOverview({
               <strong>
                 {device.name} · {device.location}
               </strong>
-              <p>
-                {valueText(device.value)} · {device.reason}
+              <p className="inlet-current-reading">
+                {device.value !== null
+                  ? `${valueText(device.value)}${sampledAt ? ` · 采样 ${sampledAt}` : ""}`
+                  : reading?.quality === "stale"
+                    ? "当前无有效进风 · 已过期"
+                    : device.reason}
               </p>
-              {device.value === null && <small>{device.detail}</small>}
+              {reading?.quality === "stale" && sampledAt ? (
+                <small className="inlet-last-reading">
+                  最后有效 {valueText(reading.temperature)} · 采样 {sampledAt}
+                </small>
+              ) : (
+                device.value === null && <small>{device.detail}</small>
+              )}
               {!rows.some((row) => row.id === device.id) && (
-                <small>所选设备在当前结果之外</small>
+                <small className="inlet-selection-outside">
+                  所选设备在当前结果之外
+                </small>
               )}
             </>
           ) : (
@@ -348,6 +372,13 @@ export function InletOverview({
               className="inlet-selection-actions"
               key={`${selected}:${restoreRevision}`}
             >
+              <button
+                ref={detailOpener}
+                className="study-open-current-details"
+                onClick={onDetails}
+              >
+                对象详情
+              </button>
               <button
                 disabled={!ready}
                 onClick={() => onInspect(selected, false)}
@@ -387,13 +418,6 @@ export function InletOverview({
                       查看内部
                     </button>
                   )}
-                  <button
-                    className="study-open-current-details"
-                    disabled={!ready}
-                    onClick={onDetails}
-                  >
-                    对象详情
-                  </button>
                   <button disabled={!ready} onClick={onAnalyze}>
                     单对象分析
                   </button>

@@ -1552,6 +1552,64 @@
   color: #97acbb;
   font-size: 10px;
 }
+.study-metrics:has(+ .device-sample-summary) {
+  margin-bottom: 8px;
+}
+.device-sample-summary {
+  margin: 0 var(--inspector-inline) 14px;
+  color: #a9bdc9;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.device-sample-summary p {
+  margin: 0;
+}
+.device-sample-summary[data-quality="stale"] {
+  padding: 9px 10px;
+  border: 1px solid #a98d552e;
+  border-radius: 6px;
+  background: #be9c5410;
+}
+.device-sample-current {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.device-sample-current strong {
+  color: #e0ebee;
+}
+.device-sample-current span {
+  color: #d8bb80;
+}
+.device-sample-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid #a98d552e;
+}
+.device-sample-last p {
+  flex-basis: 100%;
+}
+.device-sample-last ul {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 0 auto;
+  gap: 3px 10px;
+  margin: 0;
+  padding: 0;
+  color: #ccdce2;
+  list-style: none;
+}
+.workspace-ui .device-sample-last button {
+  padding: 4px 8px;
+  border-color: #82714c;
+  color: #e0c690;
+  font-size: 11px;
+}
 .study-trend {
   padding: 16px var(--inspector-inline);
   border-top: 1px solid #ffffff09;
@@ -1715,6 +1773,16 @@
   flex-direction: column;
   padding: 0 var(--inspector-inline, 22px);
   gap: 16px;
+}
+.review-analysis-body > .device-sample-summary {
+  margin: 0;
+}
+.device-reading-cursor {
+  margin: 0 0 8px;
+  color: #a9bdc9;
+  font-size: 11px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 .workspace-ui .review-compare-reading {
   display: grid;
@@ -4547,6 +4615,13 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.inlet-empty-results {
+  margin-top: 10px;
+}
+.inlet-empty-results p {
+  margin: 0 0 6px;
+  color: #b9ccd5;
+}
 .inlet-overview-selection {
   margin-top: auto;
   padding: 10px 16px 14px;
@@ -4559,6 +4634,14 @@
 .inlet-overview-selection small {
   display: block;
 }
+.inlet-overview-selection .inlet-current-reading {
+  margin: 5px 0 3px;
+}
+.inlet-last-reading,
+.inlet-selection-outside {
+  margin-top: 4px;
+  color: #b9ccd5;
+}
 .inlet-overview-selection > div {
   display: flex;
   flex-wrap: wrap;
@@ -4570,6 +4653,10 @@
   border-radius: 4px;
   padding: 6px 8px;
   font-size: 11px;
+}
+.workspace-ui .inlet-overview-selection .study-open-current-details {
+  background: #28424c;
+  color: #d4edf0;
 }
 .workspace-ui .rack-navigation-view button {
   min-width: 0;
