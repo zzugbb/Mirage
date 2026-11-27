@@ -2430,11 +2430,18 @@ export function Workspace() {
       ),
     [selected],
   );
-  const ready =
+  const currentFeedback =
     !review.pendingId &&
     !review.pendingEndpoint &&
-    !!feedback?.settled &&
-    feedback.key === presentationKey(state);
+    feedback?.key === presentationKey(state)
+      ? feedback
+      : null;
+  const ready = !!currentFeedback?.settled;
+  // 已在本柜安装位时，可以接着打开该设备，镜头直接过渡到检视台。
+  const openMountedDeviceReady =
+    state.level === "rack" &&
+    selected === state.deviceId &&
+    !!currentFeedback?.structureSettled;
   useLayoutEffect(() => {
     const handoff = inspectionFocus.current;
     if (!handoff) return;
@@ -8910,6 +8917,7 @@ export function Workspace() {
                   state={state}
                   selected={selected}
                   ready={ready}
+                  openMountedDeviceReady={openMountedDeviceReady}
                   phase={phase}
                   pendingId={review.pendingId}
                   dispatch={dispatch}

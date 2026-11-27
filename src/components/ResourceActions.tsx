@@ -13,6 +13,7 @@ export function ResourceActions({
   state,
   selected,
   ready,
+  openMountedDeviceReady,
   phase,
   pendingId,
   dispatch,
@@ -24,6 +25,7 @@ export function ResourceActions({
   state: AppState;
   selected: string;
   ready: boolean;
+  openMountedDeviceReady: boolean;
   phase: PresentationPhase;
   pendingId: string | null;
   dispatch: (action: Action) => void;
@@ -67,6 +69,7 @@ export function ResourceActions({
         ? "rack-door-actions"
         : "";
   const trayDevice = deviceById(state.deviceId)!;
+  const openRackDevice = ready || openMountedDeviceReady;
   const rackProgress =
     rackDevice && pendingId === selected
       ? `${rackDevice.name} · 正在切换安装位`
@@ -116,10 +119,10 @@ export function ResourceActions({
       {rackDevice ? (
         <>
           <button
-            aria-disabled={!ready}
-            onClick={() => ready && onOpen(selected)}
+            aria-disabled={!openRackDevice}
+            onClick={() => openRackDevice && onOpen(selected)}
           >
-            {rackProgress ||
+            {(openRackDevice ? "" : rackProgress) ||
               `${rackDevice.name} · ${resourceOpenLabel(state, selected)} ↗`}
           </button>
           {rackDevice.rackId === rackForDevice(state.deviceId).id && (

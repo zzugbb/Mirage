@@ -8,6 +8,7 @@ import type { SceneFeedback } from "./mechanics.ts";
 const ready = (state: Experience): SceneFeedback => ({
   key: presentationKey(state.scene),
   phase: tourSteps[state.tour.step].phase,
+  structureSettled: true,
   settled: true,
 });
 const tick = (

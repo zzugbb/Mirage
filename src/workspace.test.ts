@@ -22,6 +22,7 @@ test("工作区默认播放数据，留在机房等待主动巡游", () => {
 const ready = (s: ReviewState) => ({
   key: presentationKey(s.scene),
   phase: tourSteps[s.tour.step].phase,
+  structureSettled: true,
   settled: true,
 });
 const tick = (s: ReviewState) =>

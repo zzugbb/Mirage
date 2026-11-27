@@ -25,6 +25,7 @@ export type PresentationPhase =
 export type SceneFeedback = {
   key: string;
   phase: PresentationPhase;
+  structureSettled: boolean;
   settled: boolean;
 };
 export const phaseLabels: Record<PresentationPhase, string> = {

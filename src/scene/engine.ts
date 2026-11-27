@@ -2089,9 +2089,10 @@ export class SceneEngine {
     const feedback: SceneFeedback = {
       key: presentationKey(this.state),
       phase: this.lastPhase ?? "closed",
+      structureSettled: false,
       settled: false,
     };
-    this.lastFeedback = `${feedback.key}:${feedback.phase}:false`;
+    this.lastFeedback = `${feedback.key}:${feedback.phase}:false:false`;
     this.onFeedback(feedback);
     this.onError("三维图形上下文已丢失，请重新加载场景。");
   };
@@ -3761,17 +3762,15 @@ export class SceneEngine {
       ? this.state.selected
       : "";
     this.host.dataset.shellCutaway = String(cutCount);
+    const structureSettled =
+      this.contextAvailable && !frame.busy && !assemblyBusy;
     const feedback: SceneFeedback = {
       key: presentationKey(this.state),
       phase,
-      settled:
-        this.contextAvailable &&
-        !this.moving &&
-        !frame.busy &&
-        this.explosion === explosionTarget &&
-        this.cover === coverTarget,
+      structureSettled,
+      settled: structureSettled && !this.moving,
     };
-    const feedbackKey = `${feedback.key}:${feedback.phase}:${feedback.settled}`;
+    const feedbackKey = `${feedback.key}:${feedback.phase}:${feedback.structureSettled}:${feedback.settled}`;
     if (feedbackKey !== this.lastFeedback) {
       this.lastFeedback = feedbackKey;
       this.onFeedback(feedback);
