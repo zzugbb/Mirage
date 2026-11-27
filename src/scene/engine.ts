@@ -158,6 +158,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { box, buildModels, disposeModels, text } from "./models";
+import { prepareHardwareTextures } from "./hardware-textures";
 import { entityById, parts, presentationKey } from "../domain";
 import type { AppState, Level } from "../domain";
 import {
@@ -536,6 +537,7 @@ export class SceneEngine {
       disposeModels(scene, false);
       throw Error("模型加载已结束");
     }
+    let unattached: THREE.Object3D = scene;
     try {
       if (
         id === "server-2u" ||
@@ -551,6 +553,17 @@ export class SceneEngine {
                   normalizeModel(scene, "width", definition.server.size[0]),
                 )
               : createExteriorAssembly(id, scene);
+        unattached = result.root;
+        this.surface.prepareAssembly(result.root, result.groups);
+        const shadersReady = this.pipeline.prepareShaders(result.root);
+        await prepareHardwareTextures(
+          this.renderer,
+          result.root,
+          signal,
+          shadersReady,
+        );
+        signal.throwIfAborted();
+        if (!this.contextAvailable) throw Error("图形场景正在恢复");
         if (result.representations)
           this.installation.installExterior(
             id,
@@ -617,7 +630,7 @@ export class SceneEngine {
       }
       this.invalidate();
     } catch (error) {
-      disposeModels(scene, false);
+      disposeModels(unattached, false);
       throw error;
     }
   }
@@ -2218,7 +2231,6 @@ export class SceneEngine {
       this.registerAssembly(model.id, createEquipmentAssembly(model.id));
     this.presentation.workbench.y =
       definition.inspectionBench.surfaceY + assembly.baseHeight;
-    this.surface?.dispose();
     const cachedRoots = new Set(
       [...this.assemblies.values()].map((value) => value.root),
     );
@@ -2232,11 +2244,7 @@ export class SceneEngine {
     this.partBases = assembly.positions;
     this.assemblyModel = model.id;
     this.models.rotors.length = 0;
-    this.surface = new SurfaceObservation(
-      this.models,
-      this.installation,
-      () => this.state,
-    );
+    this.surface.useAssembly(assembly.root, assembly.groups);
     this.poseParts();
   }
   installDevice(state: AppState) {

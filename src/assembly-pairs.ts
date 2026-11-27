@@ -141,7 +141,7 @@ export const controllerLayer = {
   members: "both",
   label: "控制器板卡与托盘",
   scope: "板卡姿态",
-  seated: "放回支柱",
+  seated: "放回板卡",
   separated: "抬起板卡",
 } as const;
 const powerTrayLayer = {

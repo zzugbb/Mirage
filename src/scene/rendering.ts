@@ -161,6 +161,32 @@ export class RenderPipeline {
       Math.max(1, Math.round(height * scale)),
     );
   }
+  prepareShaders(model: THREE.Object3D) {
+    const gl = this.renderer.getContext();
+    const extension = gl.getExtension("KHR_parallel_shader_compile");
+    if (!extension) return;
+    const programs = this.renderer.info.programs!;
+    const existing = new Set(programs);
+    const target = this.renderer.getRenderTarget();
+    try {
+      this.renderer.setRenderTarget(
+        this.enabled ? (this.composer?.readBuffer ?? null) : null,
+      );
+      this.renderer.compile(model, this.camera, this.scene);
+    } finally {
+      this.renderer.setRenderTarget(target);
+    }
+    const added = programs.filter((program) => !existing.has(program));
+    return () =>
+      added.every(
+        (program) =>
+          !programs.includes(program) ||
+          gl.getProgramParameter(
+            program.program,
+            extension.COMPLETION_STATUS_KHR,
+          ),
+      );
+  }
   render(delta: number, inspection: number, busy: boolean) {
     if (!this.composer || !this.enabled) {
       this.renderer.render(this.scene, this.camera);

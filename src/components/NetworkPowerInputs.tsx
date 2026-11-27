@@ -18,10 +18,25 @@ export function NetworkPowerInputs({
   onLocate: (input: PowerLink) => void;
 }) {
   const ends = networkPowerEnds(branch.id);
+  const selected = ends
+    .map((end) => ({
+      name: end.name,
+      input: end.inputs.find((input) => input.id === activeInput),
+    }))
+    .find(({ input }) => input);
+  const summary = selected?.input
+    ? `${selected.name} · 输入 ${selected.input.inlet} · ${pduById(selected.input.pduId)!.sourcePort}`
+    : ends
+        .map((end) => {
+          const side = end.side === "source" ? "设备端" : "交换机端";
+          const inputs = end.inputs.map((input) => input.inlet).join("/");
+          return inputs ? `${side} ${inputs}` : `${side}未登记`;
+        })
+        .join(" · ");
   return (
     <ConnectionSection
       title="核对两端供电"
-      summary={ends.map((end) => end.name).join(" ↔ ")}
+      summary={summary}
       className="network-power-inputs"
       active={!!activeInput && !prioritizeOutlet}
     >

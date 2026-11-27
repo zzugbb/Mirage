@@ -7,7 +7,7 @@ import type { SceneModel } from "./scene/models.ts";
 import type { InstallationScene } from "./scene/installation.ts";
 import { createState, transition } from "./domain.ts";
 
-test("原材质与实例着色互不串值，增强模型载入后重绑仍能刷新主机柜颜色", () => {
+test("精模就绪和跨机型切换复用材质，各实例仍按当前读数独立着色", () => {
   const material = new THREE.MeshStandardMaterial({
     color: "#2a3038",
     metalness: 0.7,
@@ -25,11 +25,11 @@ test("原材质与实例着色互不串值，增强模型载入后重绑仍能�
     devices: new Map(),
   } as unknown as InstallationScene;
   let state = transition(createState(), { type: "seek", time: 60 });
-  const first = new SurfaceObservation(models, installation, () => state);
+  const observation = new SurfaceObservation(models, installation, () => state);
   const rackMaterial = () =>
     (rack.children[0] as THREE.Mesh).material as THREE.Material;
   assert.notEqual(rackMaterial(), material);
-  const firstKey = rackMaterial().customProgramCacheKey();
+  const boundRackMaterial = rackMaterial();
   const capture = (source: THREE.Material) => {
     const shader = {
       uniforms: {},
@@ -44,7 +44,7 @@ test("原材质与实例着色互不串值，增强模型载入后重绑仍能�
   const contextShader = capture(
     (contextRack.children[0] as THREE.Mesh).material as THREE.Material,
   );
-  first.update(state, "temperature");
+  observation.update(state, "temperature");
   assert.equal(
     rackShader.uniforms.mTemperature.value,
     spatialSnapshot(60).readings.get("rack-a01")!.temperature,
@@ -54,41 +54,52 @@ test("原材质与实例着色互不串值，增强模型载入后重绑仍能�
       rackShader.uniforms.mTemperature.value!,
   );
   assert.equal(rackShader.uniforms.mGradient.value, 0);
-  first.update({ ...state, level: "rack" }, "temperature");
+  observation.update({ ...state, level: "rack" }, "temperature");
   assert.equal(contextShader.uniforms.mMode.value, 0, "背景机柜使用原材质");
   assert.equal(rackShader.uniforms.mMode.value, 1, "当前机柜保留温度着色");
-  first.update({ ...state, level: "device" }, "temperature");
+  observation.update({ ...state, level: "device" }, "temperature");
   assert.equal(
     rackShader.uniforms.mMode.value,
     0,
     "进入设备后原柜只作位置参照",
   );
-  first.update(state, "object");
+  observation.update(state, "object");
   assert.equal(rackShader.uniforms.mMode.value, 0);
   assert.equal(material.color.getHexString(), "2a3038");
   assert.equal(material.metalness, 0.7);
-  first.dispose();
-  const second = new SurfaceObservation(models, installation, () => state);
-  assert.notEqual(rackMaterial().customProgramCacheKey(), firstKey);
-  const rebound = capture(rackMaterial());
-  state = transition(state, { type: "seek", time: 0 });
-  second.update(state, "temperature");
-  assert.equal(
-    rebound.uniforms.mTemperature.value,
-    spatialSnapshot(0).readings.get("rack-a01")!.temperature,
+  const precise = new THREE.Group();
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.089, 0.9),
+    material,
   );
-  const serverShader = capture(
-    (server.children[0] as THREE.Mesh).material as THREE.Material,
+  precise.add(mesh);
+  observation.prepareAssembly(precise, new Map());
+  const preparedMaterial = mesh.material;
+  const serverShader = capture(preparedMaterial);
+  const other = precise.clone(true);
+  observation.useAssembly(other, new Map());
+  observation.useAssembly(precise, new Map());
+  assert.equal(mesh.material, preparedMaterial);
+  assert.equal(rackMaterial(), boundRackMaterial);
+  assert.equal(
+    preparedMaterial.customProgramCacheKey(),
+    boundRackMaterial.customProgramCacheKey(),
+  );
+  state = transition(state, { type: "seek", time: 0 });
+  observation.update(state, "temperature");
+  assert.equal(
+    rackShader.uniforms.mTemperature.value,
+    spatialSnapshot(0).readings.get("rack-a01")!.temperature,
   );
   state = transition(state, { type: "select", id: "srv-59" });
   state = transition(state, { type: "seek", time: 60 });
-  second.update(state, "temperature");
+  observation.update(state, "temperature");
   assert.equal(
     serverShader.uniforms.mMode.value,
     4,
     "过期值不能按当前温度着色",
   );
-  second.update(state, "status");
+  observation.update(state, "status");
   assert.equal(serverShader.uniforms.mMode.value, 0, "态势模式保留原材质");
-  second.dispose();
+  observation.dispose();
 });

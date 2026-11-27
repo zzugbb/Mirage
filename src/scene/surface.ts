@@ -37,17 +37,21 @@ const uniforms = (): Uniforms => ({
   span: { value: 0.9 },
   gradient: { value: 0 },
 });
+
+type Binding = {
+  object: THREE.Object3D;
+  id: () => string;
+  rack: boolean;
+  uniforms: Uniforms;
+};
+
 /** 在原网格表面着色，结构纹理保留；数值来自确定性演示模型，不是热流体仿真。 */
 export class SurfaceObservation {
-  static nextGeneration = 0;
-  generation = SurfaceObservation.nextGeneration++;
-  bindings: {
-    object: THREE.Object3D;
-    id: () => string;
-    rack: boolean;
-    uniforms: Uniforms;
-  }[] = [];
-  materials: THREE.Material[] = [];
+  private readonly racks: Binding[] = [];
+  private readonly rackMaterials: THREE.Material[] = [];
+  private readonly assemblies = new WeakMap<THREE.Object3D, Binding[]>();
+  private bindings: Binding[];
+  private readonly getState: () => AppState;
   cachedKey = "";
   snapshot = spatialSnapshot(0);
   constructor(
@@ -55,41 +59,57 @@ export class SurfaceObservation {
     installation: InstallationScene,
     getState: () => AppState,
   ) {
-    const bind = (root: THREE.Object3D, id: () => string, rack = false) => {
-      const cache = new Map<THREE.Material, THREE.Material>();
-      const u = uniforms();
-      this.bindings.push({ object: root, id, rack, uniforms: u });
-      root.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const apply = (source: THREE.Material) => {
-          if (cache.has(source)) return cache.get(source)!;
-          if (!(source instanceof THREE.MeshStandardMaterial)) return source;
-          const material = source.clone();
-          this.materials.push(material);
-          material.onBeforeCompile = (shader) => {
-            Object.assign(shader.uniforms, {
-              mMode: u.mode,
-              mTemperatureStops: { value: temperatureStops },
-              mPowerTint: u.powerTint,
-              mQualityColor: u.qualityColor,
-              mWarning: { value: warning },
-              mCritical: { value: critical },
-              mTemperature: u.temperature,
-              mLoad: u.load,
-              mAlarm: u.alarm,
-              mRange: u.range,
-              mCenter: u.center,
-              mSpan: u.span,
-              mGradient: u.gradient,
-            });
-            shader.vertexShader =
-              "varying vec3 vMirageWorld;\n" + shader.vertexShader;
-            shader.vertexShader = shader.vertexShader.replace(
-              "#include <worldpos_vertex>",
-              "#include <worldpos_vertex>\nvMirageWorld=(modelMatrix*vec4(transformed,1.0)).xyz;",
-            );
-            shader.fragmentShader =
-              `varying vec3 vMirageWorld;
+    this.getState = getState;
+    this.racks.push(
+      this.bind(models.rack, () => rackForDevice(getState().deviceId).id, true),
+    );
+    for (const [id, group] of installation.racks)
+      this.racks.push(this.bind(group, () => id, true));
+    this.bindings = [
+      ...this.racks,
+      ...this.bindAssembly(models.server, models.parts),
+    ];
+  }
+
+  private bind(
+    root: THREE.Object3D,
+    id: () => string,
+    rack = false,
+    ignorePartRoots?: ReadonlySet<THREE.Object3D>,
+  ): Binding {
+    const cache = new Map<THREE.Material, THREE.Material>();
+    const u = uniforms();
+    const applyOnMesh = (object: THREE.Object3D) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const apply = (source: THREE.Material) => {
+        if (cache.has(source)) return cache.get(source)!;
+        if (!(source instanceof THREE.MeshStandardMaterial)) return source;
+        const material = source.clone();
+        if (rack) this.rackMaterials.push(material);
+        material.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, {
+            mMode: u.mode,
+            mTemperatureStops: { value: temperatureStops },
+            mPowerTint: u.powerTint,
+            mQualityColor: u.qualityColor,
+            mWarning: { value: warning },
+            mCritical: { value: critical },
+            mTemperature: u.temperature,
+            mLoad: u.load,
+            mAlarm: u.alarm,
+            mRange: u.range,
+            mCenter: u.center,
+            mSpan: u.span,
+            mGradient: u.gradient,
+          });
+          shader.vertexShader =
+            "varying vec3 vMirageWorld;\n" + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvMirageWorld=(modelMatrix*vec4(transformed,1.0)).xyz;",
+          );
+          shader.fragmentShader =
+            `varying vec3 vMirageWorld;
               uniform float mMode; uniform float mTemperature; uniform float mLoad; uniform float mAlarm; uniform vec2 mRange; uniform vec3 mCenter; uniform float mSpan; uniform float mGradient;
               uniform vec3 mTemperatureStops[5],mPowerTint,mQualityColor,mWarning,mCritical;
               vec3 thermalColor(float x) {
@@ -97,20 +117,20 @@ export class SurfaceObservation {
                 return mix(mTemperatureStops[i],mTemperatureStops[i+1],x*4.-float(i));
               }
               ` + shader.fragmentShader;
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "#include <map_fragment>",
-              `#include <map_fragment>
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <map_fragment>",
+            `#include <map_fragment>
               if (mMode > 2.5) {
                 vec3 tint = mMode > 3.5 ? mQualityColor : (mAlarm > 1.5 ? mCritical : mWarning);
                 float weight = mMode > 3.5 ? .18 : (mAlarm > .5 ? .22 : 0.);
                 float detail = mix(.52,1.,clamp(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))*1.7,0.,1.));
                 diffuseColor.rgb = mix(diffuseColor.rgb, tint*detail, weight);
               }`,
-            );
-            // 金属高光容易洗掉数据色。在色调映射后保留结构明暗，再输出到显示色域。
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "#include <tonemapping_fragment>",
-              `#include <tonemapping_fragment>
+          );
+          // 金属高光容易洗掉数据色。在色调映射后保留结构明暗，再输出到显示色域。
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <tonemapping_fragment>",
+            `#include <tonemapping_fragment>
               if (mMode > .5 && mMode < 2.5) {
                 float gradient = clamp((mCenter.z-vMirageWorld.z)/max(.03,mSpan),-.5,.5)*6.*mGradient;
                 float temperature = clamp((mTemperature+gradient-mRange.x)/(mRange.y-mRange.x),0.,1.);
@@ -121,51 +141,83 @@ export class SurfaceObservation {
                                              : mix(.56,.93,smoothstep(.12,.75,mLoad));
                 gl_FragColor.rgb = mix(gl_FragColor.rgb,metricColor*relief,strength);
               }`,
-            );
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "#include <roughnessmap_fragment>",
-              "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.58,step(.5,mMode)*.5);",
-            );
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "#include <metalnessmap_fragment>",
-              "#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.22,step(.5,mMode)*.5);",
-            );
-          };
-          material.customProgramCacheKey = () =>
-            `mirage-surface-observation-v1-${this.generation}`;
-          material.needsUpdate = true;
-          cache.set(source, material);
-          return material;
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <roughnessmap_fragment>",
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.58,step(.5,mMode)*.5);",
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <metalnessmap_fragment>",
+            "#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.22,step(.5,mMode)*.5);",
+          );
         };
-        object.material = Array.isArray(object.material)
-          ? object.material.map(apply)
-          : apply(object.material);
-      });
+        material.customProgramCacheKey = () => "mirage-surface-observation-v1";
+        material.needsUpdate = true;
+        cache.set(source, material);
+        return material;
+      };
+      object.material = Array.isArray(object.material)
+        ? object.material.map(apply)
+        : apply(object.material);
     };
-    bind(models.rack, () => rackForDevice(getState().deviceId).id, true);
+    if (ignorePartRoots) {
+      const traverse = (object: THREE.Object3D) => {
+        applyOnMesh(object);
+        for (const child of object.children)
+          if (!ignorePartRoots.has(child)) traverse(child);
+      };
+      traverse(root);
+    } else root.traverse(applyOnMesh);
+    // 着色回调随材质存活，绑定结束后释放这一轮复制材质时使用的源材质引用。
+    cache.clear();
+    return { object: root, id, rack, uniforms: u };
+  }
+
+  private bindAssembly(
+    chassis: THREE.Object3D,
+    parts: ReadonlyMap<string, THREE.Group>,
+  ) {
+    const result: Binding[] = [];
+    const getState = this.getState;
     // 每个网格按最近的已登记模组归属着色，子件不会继承其他模组的状态。
-    const roots = [...models.parts.values()];
+    const roots = new Set<THREE.Object3D>(parts.values());
     for (const root of roots) {
-      // 父模组遍历时跳过子模组，由下方的子件绑定覆盖，材质独立。
-      bind(root, () =>
-        getState().level === "device"
-          ? root.userData.entityId
-          : getState().deviceId,
+      result.push(
+        this.bind(
+          root,
+          () =>
+            getState().level === "device"
+              ? root.userData.entityId
+              : getState().deviceId,
+          false,
+          roots,
+        ),
       );
     }
     // 机箱及未拆分结构使用设备自身进风温度 / 输入功耗。
-    const baseMeshes: THREE.Mesh[] = [];
-    models.server.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      let parent = object.parent;
-      while (parent && parent !== models.server) {
-        if (models.parts.has(parent.userData.entityId)) return;
-        parent = parent.parent;
-      }
-      baseMeshes.push(object);
-    });
-    for (const mesh of baseMeshes) bind(mesh, () => getState().deviceId);
-    for (const [id, group] of installation.racks) bind(group, () => id, true);
+    const bindChassis = (object: THREE.Object3D) => {
+      if (object instanceof THREE.Mesh)
+        result.push(this.bind(object, () => getState().deviceId, false, roots));
+      for (const child of object.children)
+        if (!roots.has(child)) bindChassis(child);
+    };
+    bindChassis(chassis);
+    return result;
+  }
+
+  prepareAssembly(
+    root: THREE.Object3D,
+    parts: ReadonlyMap<string, THREE.Group>,
+  ) {
+    const prepared = this.assemblies.get(root);
+    if (prepared) return prepared;
+    const bindings = this.bindAssembly(root, parts);
+    this.assemblies.set(root, bindings);
+    return bindings;
+  }
+
+  useAssembly(root: THREE.Object3D, parts: ReadonlyMap<string, THREE.Group>) {
+    this.bindings = [...this.racks, ...this.prepareAssembly(root, parts)];
   }
   update(
     state: AppState,
@@ -238,6 +290,6 @@ export class SurfaceObservation {
     }
   }
   dispose() {
-    for (const material of this.materials) material.dispose();
+    for (const material of this.rackMaterials) material.dispose();
   }
 }
