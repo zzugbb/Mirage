@@ -1447,16 +1447,21 @@ export function Workspace() {
       if (pduInspection) setPduInspection(null);
     }
   }, [pduInspection, selected, state.deviceId]);
+  const [powerOverviewReturning, setPowerOverviewReturning] = useState(false);
+  const [networkMapReturning, setNetworkMapReturning] = useState(false);
+  const [comparisonReturnSelection, setComparisonReturnSelection] = useState<
+    string | null
+  >(null);
+  const comparisonReturning = comparisonReturnSelection !== null;
   const [powerLinkId, setPowerLinkId] = useState<string | null>(null);
-  const activePowerLink = powerContextIncludes(
-    selected,
-    state.deviceId,
-    powerLinkId,
-  )
-    ? powerLinkId
-    : null;
+  const activePowerLink =
+    (!powerOverviewReturning || state.level === "room") &&
+    powerContextIncludes(selected, state.deviceId, powerLinkId)
+      ? powerLinkId
+      : null;
   const activeNetworkLink =
     layer === "overview" &&
+    (!networkMapReturning || state.level === "room") &&
     networkContextIncludes(selected, state.deviceId, networkLinkId)
       ? networkLinkId
       : null;
@@ -1468,7 +1473,19 @@ export function Workspace() {
   const [alarmReturn, setAlarmReturn] = useState<{
     camera: TaskViewMemory | null;
   } | null>(null);
-  const returningToRoomList = roomSearchReturning || !!alarmReturn;
+  const [inletReturn, setInletReturn] = useState<{
+    camera: TaskViewMemory | null;
+    fromInspection: boolean;
+  } | null>(null);
+  const inletReturning = !!inletReturn;
+  const inletListReturning = !!inletReturn?.fromInspection;
+  const returningToRoomList =
+    roomSearchReturning ||
+    !!alarmReturn ||
+    inletListReturning ||
+    networkMapReturning ||
+    powerOverviewReturning ||
+    comparisonReturning;
   const listLevel = returningToRoomList ? "room" : state.level;
   const listState = useMemo(
     () => (listLevel === state.level ? state : { ...state, level: listLevel }),
@@ -1577,7 +1594,6 @@ export function Workspace() {
     filter: ResourceFilter;
     onlyAlarms: boolean;
   } | null>(null);
-  const [powerOverviewReturning, setPowerOverviewReturning] = useState(false);
   const [inletRack, setInletRack] = useState("rack-a01");
   const [inletQuery, setInletQuery] = useState("");
   const [inletScope, setInletScope] = useState<InletOverviewScope>("room");
@@ -1624,7 +1640,6 @@ export function Workspace() {
     retainedAt?: string;
   } | null>(null);
   const [inletAirflowReturning, setInletAirflowReturning] = useState(false);
-  const [inletReturning, setInletReturning] = useState(false);
   const [inletInspection, setInletInspection] = useState<{
     camera: TaskViewMemory | null;
     query: string;
@@ -1727,7 +1742,6 @@ export function Workspace() {
   );
   const [networkMapSelection, setNetworkMapSelection] = useState("room-01");
   const networkMapScroll = useRef(0);
-  const [networkMapReturning, setNetworkMapReturning] = useState(false);
   const [blankingVisit, setBlankingVisit] = useState<{
     rackId: string;
     first: number;
@@ -1876,7 +1890,6 @@ export function Workspace() {
     inspector: boolean;
     metric: "temperature" | "power";
   } | null>(null);
-  const [comparisonReturning, setComparisonReturning] = useState(false);
   const [comparisonFocus, setComparisonFocus] = useState(false);
   const comparisonDetailsFocus = useRef(false);
   const roomCapacity = useMemo(
@@ -2814,44 +2827,11 @@ export function Workspace() {
     state.deviceId,
   ]);
   useEffect(() => {
-    if (
-      !powerOverviewReturning ||
-      !powerOverviewVisit ||
-      !ready ||
-      state.level !== "room"
-    )
-      return;
-    control({ type: "pick", id: powerOverviewVisit.id });
-    control({ type: "layer", layer: "power" });
-    control({ type: "analysis", value: false });
-    setMetric("power");
-    const origin = powerOverviewVisit.feeder;
-    setRackView(origin ? "feeders" : "power");
-    if (origin) {
-      setFeeders(origin.selection);
-      feederScroll.current = origin.scroll;
-      setPduInspection(origin.inspection);
-      setFeederRestore(origin.focusKey);
-      setPowerLinkId(origin.linkId);
+    if (powerOverviewReturning && state.level === "room" && ready) {
+      setPowerOverviewReturning(false);
+      setPowerOverviewVisit(null);
     }
-    setPowerQuery(powerOverviewVisit.listQuery);
-    setPowerFilter(powerOverviewVisit.listFilter);
-    setPowerScope(powerOverviewVisit.scope);
-    setPowerOrder(powerOverviewVisit.order);
-    powerScroll.current = powerOverviewVisit.scroll;
-    setQuery(powerOverviewVisit.query);
-    setFilter(powerOverviewVisit.filter);
-    setOnlyAlarms(powerOverviewVisit.onlyAlarms);
-    skipNavigationSearch.current = true;
-    setNav(true);
-    setInspector(
-      powerOverviewVisit.inspector &&
-        !matchMedia("(max-width: 1099px)").matches,
-    );
-    setPowerRestore((value) => value + 1);
-    setPowerOverviewReturning(false);
-    setPowerOverviewVisit(null);
-  }, [powerOverviewReturning, powerOverviewVisit, ready, state.level]);
+  }, [powerOverviewReturning, ready, state.level]);
   useEffect(() => {
     if (
       smokeVisit &&
@@ -3164,86 +3144,24 @@ export function Workspace() {
 
   useEffect(() => {
     if (!comparisonVisit || state.level !== "room" || !ready) return;
-    if (!comparisonReturning) {
-      setComparisonVisit(null);
-      return;
-    }
-    const { range } = comparisonVisit;
-    if (selected !== range.rackId || layer !== comparisonVisit.layer) {
-      control({ type: "pick", id: range.rackId });
-      control({ type: "layer", layer: comparisonVisit.layer });
-      return;
-    }
-    setRackView("space");
-    setComparisonRack(range.rackId);
-    setComparisonStart(range.first);
-    comparisonScroll.current = comparisonVisit.scroll;
-    setQuery(comparisonVisit.query);
-    setFilter(comparisonVisit.filter);
-    setOnlyAlarms(comparisonVisit.onlyAlarms);
-    setMetric(comparisonVisit.metric);
-    setInspector(
-      comparisonVisit.inspector && !matchMedia("(max-width: 1099px)").matches,
-    );
-    skipNavigationSearch.current = !nav;
-    setNav(true);
-    setComparisonFocus(true);
+    // 归位时可以展开另一柜，等镜头到位后再同步三维选择。
+    if (comparisonReturnSelection && selected !== comparisonReturnSelection)
+      control({ type: "pick", id: comparisonReturnSelection });
     setComparisonVisit(null);
-    setComparisonReturning(false);
+    setComparisonReturnSelection(null);
   }, [
     comparisonVisit,
-    comparisonReturning,
+    comparisonReturnSelection,
     state.level,
     ready,
     selected,
-    layer,
-    nav,
   ]);
   useEffect(() => {
-    if (
-      !networkMapReturning ||
-      state.level !== "room" ||
-      !ready ||
-      review.pendingId
-    )
-      return;
-    const destination = networkMapVisit?.selection ?? networkMapSelection;
-    if (selected !== destination || layer !== "overview") {
-      control({ type: "pick", id: destination });
-      control({ type: "layer", layer: "overview" });
-      return;
+    if (networkMapReturning && state.level === "room" && ready) {
+      setNetworkMapReturning(false);
+      setNetworkMapVisit(null);
     }
-    setRackView("network");
-    if (networkMapVisit) {
-      setNetworkMapScope(networkMapVisit.scope);
-      setNetworkMapRole(networkMapVisit.role);
-      setNetworkMapRack(networkMapVisit.rack);
-      setNetworkMapQuery(networkMapVisit.query);
-      networkMapScroll.current = networkMapVisit.scroll;
-      networkMapFocus.current =
-        networkMapVisit.linkId ?? networkMapVisit.selection;
-    }
-    setNetworkLinkId(networkMapVisit?.linkId ?? null);
-    setInspector(
-      !!networkMapVisit?.inspector &&
-        !matchMedia("(max-width: 1099px)").matches,
-    );
-    skipNavigationSearch.current = !nav;
-    setNav(true);
-    setNetworkMapRestore((n) => n + 1);
-    setNetworkMapReturning(false);
-    setNetworkMapVisit(null);
-  }, [
-    networkMapReturning,
-    state.level,
-    ready,
-    review.pendingId,
-    networkMapVisit,
-    networkMapSelection,
-    selected,
-    layer,
-    nav,
-  ]);
+  }, [networkMapReturning, ready, state.level]);
   useEffect(() => {
     if (
       !networkMapReturning &&
@@ -4437,6 +4355,37 @@ export function Workspace() {
     setNav(true);
     if (matchMedia("(max-width: 1099px)").matches) setInspector(false);
   };
+  const returnPowerOverview = () => {
+    const visit = powerOverviewVisit;
+    if (!visit) return;
+    setOutletNetworkVisit(null);
+    setPowerOverviewReturning(true);
+    control({ type: "return-room-list", id: visit.id, level: "room" });
+    control({ type: "layer", layer: "power" });
+    control({ type: "analysis", value: false });
+    setMetric("power");
+    const origin = visit.feeder;
+    setRackView(origin ? "feeders" : "power");
+    if (origin) {
+      setFeeders(origin.selection);
+      feederScroll.current = origin.scroll;
+      setPduInspection(origin.inspection);
+      setFeederRestore(origin.focusKey);
+      setPowerLinkId(origin.linkId);
+    }
+    setPowerQuery(visit.listQuery);
+    setPowerFilter(visit.listFilter);
+    setPowerScope(visit.scope);
+    setPowerOrder(visit.order);
+    powerScroll.current = visit.scroll;
+    setQuery(visit.query);
+    setFilter(visit.filter);
+    setOnlyAlarms(visit.onlyAlarms);
+    skipNavigationSearch.current = !nav;
+    setNav(true);
+    setInspector(visit.inspector && !matchMedia("(max-width: 1099px)").matches);
+    setPowerRestore((value) => value + 1);
+  };
   const clearPowerOverviewInspection = () => {
     setPowerOverviewVisit(null);
     setPowerOverviewReturning(false);
@@ -4768,11 +4717,30 @@ export function Workspace() {
       setPduInspection(null);
       setPendingNetworkOutlet(null);
     }
+    const destination = networkMapVisit?.selection ?? networkMapSelection;
     setNetworkMapReturning(true);
     setPortVisit(null);
+    control({ type: "return-room-list", id: destination, level: "room" });
+    control({ type: "layer", layer: "overview" });
     control({ type: "analysis", value: false });
-    if (state.level !== "room")
-      control({ type: "open-resource", id: "room-01" });
+    setRackView("network");
+    if (networkMapVisit) {
+      setNetworkMapScope(networkMapVisit.scope);
+      setNetworkMapRole(networkMapVisit.role);
+      setNetworkMapRack(networkMapVisit.rack);
+      setNetworkMapQuery(networkMapVisit.query);
+      networkMapScroll.current = networkMapVisit.scroll;
+      networkMapFocus.current =
+        networkMapVisit.linkId ?? networkMapVisit.selection;
+    }
+    setNetworkLinkId(networkMapVisit?.linkId ?? null);
+    setInspector(
+      !!networkMapVisit?.inspector &&
+        !matchMedia("(max-width: 1099px)").matches,
+    );
+    skipNavigationSearch.current = !nav;
+    setNav(true);
+    setNetworkMapRestore((n) => n + 1);
   };
   const clearCoolingInspection = () => {
     setAirflowVisit(null);
@@ -4782,7 +4750,7 @@ export function Workspace() {
   };
   const clearInletInspection = () => {
     setInletInspection(null);
-    setInletReturning(false);
+    setInletReturn(null);
     setInletPair(null);
     setInletSession(false);
     if (inletAirflowVisit) {
@@ -5442,8 +5410,15 @@ export function Workspace() {
   }, [spaceRestore]);
   const returnInletOverview = () => {
     skipNavigationSearch.current = !nav;
+    const fromInspection = state.level !== "room";
+    if (inletInspection || fromInspection) {
+      const camera = inletInspection?.camera ?? null;
+      setInletReturn({
+        camera: camera && fromInspection ? { ...camera, direct: true } : camera,
+        fromInspection,
+      });
+    }
     if (inletInspection) {
-      setInletReturning(true);
       setInletQuery(inletInspection.query);
       setInletScope(inletInspection.scope);
       setInletOrder(inletInspection.order);
@@ -5468,12 +5443,11 @@ export function Workspace() {
   useEffect(() => {
     if (
       inletReturning &&
-      ready &&
-      state.level === "room" &&
-      !review.pendingId
+      !review.pendingId &&
+      (state.level !== "room" || ready)
     ) {
       setInletInspection(null);
-      setInletReturning(false);
+      setInletReturn(null);
     }
   }, [inletReturning, ready, state.level, review.pendingId]);
   useEffect(() => {
@@ -5685,7 +5659,7 @@ export function Workspace() {
     setInletReference(null);
     setInletPair(null);
     setInletSession(false);
-    setInletReturning(false);
+    setInletReturn(null);
     setInletInspection(null);
     setInletRack("rack-a01");
     setInletQuery("");
@@ -5717,7 +5691,7 @@ export function Workspace() {
     setComparisonRack(null);
     setComparisonStart(null);
     setComparisonVisit(null);
-    setComparisonReturning(false);
+    setComparisonReturnSelection(null);
     setComparisonFocus(false);
     comparisonScroll.current = 0;
     setPanelInspection(null);
@@ -6494,12 +6468,7 @@ export function Workspace() {
         ? `← 返回配电出线 ${pduById(powerLinkById(powerOverviewVisit.feeder.linkId)!.pduId)!.sourcePort}`
         : "← 返回机房功耗对照",
       disabled: !ready || powerOverviewReturning,
-      onReturn: () => {
-        setOutletNetworkVisit(null);
-        setPowerOverviewReturning(true);
-        if (state.level !== "room")
-          control({ type: "open-resource", id: "room-01" });
-      },
+      onReturn: returnPowerOverview,
       end: {
         label: "结束功耗对照往返",
         disabled: powerOverviewReturning,
@@ -6555,18 +6524,41 @@ export function Workspace() {
         : undefined,
     });
   }
-  if (comparisonVisit) {
+  if (comparisonVisit && !comparisonReturning) {
     taskReturns.push({
       group: "机房空间核查往返",
       label: `← ${spaceVisit ? `机房 · ${spaceRangeLabel(comparisonVisit.range)}` : roomRangeName}`,
-      disabled: !ready || comparisonReturning || spaceReturning,
+      disabled: !ready || spaceReturning,
       onReturn: () => {
-        setComparisonReturning(true);
+        if (review.pendingId || review.pendingEndpoint) return;
+        const origin = comparisonVisit;
+        setComparisonReturnSelection(origin.range.rackId);
+        comparisonDetailsFocus.current = false;
+        inspectionFocus.current = null;
         setSpaceVisit(null);
         setSpaceRestore(null);
         setBlankingVisit(null);
+        setRackView("space");
+        setComparisonRack(origin.range.rackId);
+        setComparisonStart(origin.range.first);
+        comparisonScroll.current = origin.scroll;
+        setQuery(origin.query);
+        setFilter(origin.filter);
+        setOnlyAlarms(origin.onlyAlarms);
+        setMetric(origin.metric);
+        setInspector(
+          origin.inspector && !matchMedia("(max-width: 1099px)").matches,
+        );
+        skipNavigationSearch.current = !nav;
+        setNav(true);
+        setComparisonFocus(true);
         control({ type: "analysis", value: false });
-        control({ type: "open-resource", id: "room-01" });
+        control({ type: "layer", layer: origin.layer });
+        control({
+          type: "return-room-list",
+          id: origin.range.rackId,
+          level: "room",
+        });
       },
     });
   }
@@ -7030,7 +7022,7 @@ export function Workspace() {
           </div>
           {resourcePresentations.length > 1 && (
             <div
-              className={`rack-navigation-view ${state.level === "room" ? "is-room" : ""}`}
+              className={`rack-navigation-view ${listLevel === "room" ? "is-room" : ""}`}
               role="group"
               aria-label="资源呈现"
             >
@@ -7038,10 +7030,10 @@ export function Workspace() {
                 <button
                   key={view}
                   aria-pressed={navigationView === view}
-                  disabled={!!alarmReturn}
+                  disabled={returningToRoomList}
                   onClick={() => chooseResourcePresentation(view)}
                 >
-                  {state.level === "room" && view === "space"
+                  {listLevel === "room" && view === "space"
                     ? "U 位容量"
                     : resourceViews[view]}
                 </button>
@@ -7172,8 +7164,9 @@ export function Workspace() {
                   ),
               )}
             </section>
-          ) : state.level === "room" && navigationView === "feeders" ? (
+          ) : listLevel === "room" && navigationView === "feeders" ? (
             <PowerFeeders
+              returning={powerOverviewReturning}
               reference={feederReference}
               onReference={setFeederReference}
               onSeek={(time) => dispatch({ type: "seek", time })}
@@ -7181,7 +7174,7 @@ export function Workspace() {
               readings={spatial.readings}
               time={state.time}
               visible={nav}
-              ready={ready}
+              ready={ready && !powerOverviewReturning}
               scroll={feederScroll}
               restoreKey={feederRestore}
               selected={
@@ -7211,8 +7204,9 @@ export function Workspace() {
                 setPowerLinkId(link.id);
               }}
             />
-          ) : state.level === "room" && navigationView === "power" ? (
+          ) : listLevel === "room" && navigationView === "power" ? (
             <PowerOverview
+              returning={powerOverviewReturning}
               readings={spatial.readings}
               query={powerQuery}
               onQuery={setPowerQuery}
@@ -7225,7 +7219,7 @@ export function Workspace() {
               onOrder={setPowerOrder}
               selected={selected}
               visible={nav}
-              ready={ready}
+              ready={ready && !powerOverviewReturning}
               scroll={powerScroll}
               restoreRevision={powerRestore}
               onRack={(id) => {
@@ -7389,9 +7383,11 @@ export function Workspace() {
               onInspect={inspectEnvironmentRoster}
               onRestored={finishProbeRosterRestore}
             />
-          ) : state.level === "room" && navigationView === "inlet" ? (
+          ) : listLevel === "room" && navigationView === "inlet" ? (
             <InletOverview
               visible={nav}
+              returning={inletListReturning}
+              showAirflowEntry={activeAlarmVisit?.id === selected}
               restoreRevision={inletRestoreRevision}
               referenceId={inletReference}
               onReference={(id) => {
@@ -7416,7 +7412,7 @@ export function Workspace() {
               selected={selected}
               scroll={inletScroll}
               detailOpener={inletDetailsInNav ? inspectorOpener : undefined}
-              ready={ready}
+              ready={ready && !inletListReturning}
               onRack={(id) => {
                 setInletScope("rack");
                 selectObject(id);
@@ -7441,16 +7437,17 @@ export function Workspace() {
                 analyze();
               }}
               onDetails={() => {
-                setInletReturning(false);
+                setInletReturn(null);
                 beginInletInspection(selected);
                 openObjectDetails();
               }}
             />
-          ) : state.level === "room" && navigationView === "network" ? (
+          ) : listLevel === "room" && navigationView === "network" ? (
             <NetworkOverview
               scope={networkMapScope}
               role={networkMapRole}
-              visible={nav && !networkMapReturning}
+              visible={nav}
+              returning={networkMapReturning}
               restoreRevision={networkMapRestore}
               onOpenPatch={(link) => {
                 rememberNetworkMap(link.source, link.id);
@@ -7465,10 +7462,14 @@ export function Workspace() {
               onRole={setNetworkMapRole}
               rackId={networkMapRack}
               query={networkMapQuery}
-              activeLink={activeNetworkLink}
+              activeLink={
+                networkMapReturning
+                  ? (networkMapVisit?.linkId ?? null)
+                  : activeNetworkLink
+              }
               selected={selected}
               scroll={networkMapScroll}
-              ready={ready}
+              ready={ready && !networkMapReturning}
               onRack={(id) => {
                 setNetworkMapRack(id);
                 networkMapScroll.current = 0;
@@ -7509,7 +7510,7 @@ export function Workspace() {
               onRestored={() => setAisleReturn(null)}
               onInspect={inspectAisle}
             />
-          ) : state.level === "room" && navigationView === "space" ? (
+          ) : listLevel === "room" && navigationView === "space" ? (
             <RoomSpaceComparison
               comparison={roomCapacity}
               query={comparisonQuery}
@@ -7517,7 +7518,7 @@ export function Workspace() {
               size={comparisonSize}
               rowId={comparisonRow}
               expandedId={comparisonRack}
-              selected={selected}
+              selected={comparisonReturnSelection ?? selected}
               scroll={comparisonScroll}
               visible={nav}
               range={roomCapacityRange}
@@ -7536,9 +7537,12 @@ export function Workspace() {
               onExpand={(id) => {
                 setComparisonRack(id);
                 setComparisonStart(null);
-                if (id) selectObject(id);
+                if (!id) return;
+                if (comparisonReturning) setComparisonReturnSelection(id);
+                else selectObject(id);
               }}
-              ready={ready}
+              ready={ready && !comparisonReturning}
+              returning={comparisonReturning}
               onInspect={(range) => {
                 setComparisonVisit({
                   camera: captureTaskView.current?.("room") ?? null,
@@ -8063,7 +8067,7 @@ export function Workspace() {
               roomSearchReturn ||
               (powerOverviewReturning && powerOverviewVisit) ||
               (rackDeviceVisit?.returning && rackDeviceVisit) ||
-              (inletReturning && inletInspection) ||
+              inletReturn ||
               (inletAirflowReturning && inletAirflowVisit) ||
               blankingRestore ||
               (peakReturning && peakVisit) ||
@@ -8161,7 +8165,9 @@ export function Workspace() {
             }
             sliceControls={sliceControls}
             setSliceControls={setSliceControls}
-            layer={layer}
+            layer={
+              inletListReturning && state.level !== "room" ? "overview" : layer
+            }
             layoutViewRevision={layoutViewRevision}
             readings={spatial.readings}
             selectedId={selected}

@@ -29,6 +29,7 @@ export function PowerFeeders({
   onChange,
   onTrace,
   ready,
+  returning,
   restoreKey,
   selected,
   visible,
@@ -43,6 +44,7 @@ export function PowerFeeders({
   onChange: (value: FeederSelection) => void;
   onTrace: (link: PowerLink, fromName: boolean) => void;
   ready: boolean;
+  returning: boolean;
   restoreKey: string | null;
   selected: string;
   visible: boolean;
@@ -75,13 +77,14 @@ export function PowerFeeders({
   );
   const pinButton = useRef<HTMLButtonElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const restorePending = useRef(true);
   useLayoutEffect(() => {
     restorePending.current = true;
   }, [visible, restoreKey]);
   useLayoutEffect(() => {
     if (
-      !ready ||
+      (!ready && !returning) ||
       !visible ||
       !host.current ||
       !restoreKey ||
@@ -93,8 +96,8 @@ export function PowerFeeders({
     const button = host.current.querySelector<HTMLButtonElement>(
       `[data-feeder-key="${restoreKey}"]`,
     );
-    button?.focus({ preventScroll: true });
-  }, [restoreKey, visible, ready, scroll]);
+    (button ?? search.current)?.focus({ preventScroll: true });
+  }, [restoreKey, visible, ready, returning, scroll]);
   function visit(link: PowerLink, fromName: boolean) {
     if (host.current) scroll.current = host.current.scrollTop;
     onTrace(link, fromName);
@@ -110,6 +113,7 @@ export function PowerFeeders({
   return (
     <section
       className="power-overview feeder-overview"
+      data-returning={returning || undefined}
       aria-label="配电出线核查"
     >
       <div
@@ -182,6 +186,7 @@ export function PowerFeeders({
           </div>
         )}
         <input
+          ref={search}
           aria-label="出线核查查找设备"
           placeholder="查找机柜或设备编号"
           value={query}
@@ -360,8 +365,9 @@ export function PowerFeeders({
                 .filter(Boolean)
                 .join(" ")}
               aria-pressed={selected === device.id}
-              disabled={!ready}
-              onClick={() => visit(links[0], true)}
+              disabled={!ready && !returning}
+              aria-disabled={returning || undefined}
+              onClick={() => ready && visit(links[0], true)}
             >
               <strong>{device.name}</strong>
               <span
@@ -392,9 +398,10 @@ export function PowerFeeders({
                 data-feeder-link={link.id}
                 data-feeder-key={link.id}
                 aria-current={restoreKey === link.id ? "true" : undefined}
-                disabled={!ready}
+                disabled={!ready && !returning}
+                aria-disabled={returning || undefined}
                 aria-label={`进柜查看 ${device.name} 输入 ${link.inlet}，${pduById(link.pduId)!.sourcePort} 插座 ${link.outlet}`}
-                onClick={() => visit(link, false)}
+                onClick={() => ready && visit(link, false)}
               >
                 <span>
                   {pduById(link.pduId)!.sourcePort} · 插座{" "}

@@ -1020,7 +1020,7 @@ export function ReviewScene({
           onCompareAirflow(visibleAirflow.routes[0], preserve);
         }}
       >
-        对照输入与进风 ↗
+        对照冷却输入与进风 ↗
       </button>
     );
 

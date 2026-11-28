@@ -49,6 +49,35 @@ test("返回机房名单时即选中原设备，机构归位后才切到机房",
   assert.equal(room.scene.time, expanded.scene.time);
 });
 
+test("返回机房机柜行时，归位完成前不切换正在检视的实例", () => {
+  const openDevice = { type: "open-resource", id: "srv-07" } as const;
+  const device = reviewTransition(
+    reviewTransition(createReview(), openDevice),
+    openDevice,
+  );
+  const review = reviewTransition(device, {
+    type: "scene",
+    action: { type: "seek", time: 40 },
+  });
+  for (const id of ["rack-a07", "room-01"]) {
+    const returning = reviewTransition(review, {
+      type: "return-room-list",
+      id,
+      level: "room",
+    });
+    assert.equal(returning.selectedId, id);
+    assert.equal(returning.scene.deviceId, "srv-07");
+    assert.equal(returning.pendingId, "room-01");
+    const restored = reviewTransition(returning, {
+      type: "navigation-ready",
+      key: presentationKey(returning.scene),
+    });
+    assert.equal(restored.scene.level, "room");
+    assert.equal(restored.scene.selected, id);
+    assert.equal(restored.scene.time, 40);
+  }
+});
+
 test("切换指标视图和回看保留选择、聚焦版本与结构姿态", () => {
   let state = reviewTransition(createReview(), {
     type: "shot",

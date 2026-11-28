@@ -20,6 +20,8 @@ const valueText = (value: number | null) =>
 export function InletOverview({
   readings,
   visible,
+  returning,
+  showAirflowEntry,
   restoreRevision,
   rackId,
   query,
@@ -47,6 +49,8 @@ export function InletOverview({
 }: {
   readings: Map<string, SpatialReading>;
   visible: boolean;
+  returning: boolean;
+  showAirflowEntry: boolean;
   restoreRevision: number;
   rackId: string;
   query: string;
@@ -95,7 +99,11 @@ export function InletOverview({
       focusedRevision.current = null;
       return;
     }
-    if (!host.current || !ready || focusedRevision.current === restoreRevision)
+    if (
+      !host.current ||
+      (!ready && !returning) ||
+      focusedRevision.current === restoreRevision
+    )
       return;
     focusedRevision.current = restoreRevision;
     host.current.scrollTop = scroll.current;
@@ -114,7 +122,15 @@ export function InletOverview({
         : search.current);
     target?.focus({ preventScroll: true });
     if (restoreRevision) target?.scrollIntoView({ block: "nearest" });
-  }, [visible, ready, scroll, restoreRevision, selected, current.rack.id]);
+  }, [
+    visible,
+    ready,
+    returning,
+    scroll,
+    restoreRevision,
+    selected,
+    current.rack.id,
+  ]);
   const watchResult = useResultFocusFallback(search);
   const rackGrid = (
     <>
@@ -131,6 +147,7 @@ export function InletOverview({
           <button
             key={item.rack.id}
             aria-pressed={item.rack.id === current.rack.id}
+            disabled={returning}
             aria-label={`${item.rack.name}，最高 ${valueText(item.maximum)}，有效 ${item.coverage}/${item.rows.length} 台`}
             onClick={() => {
               onRack(item.rack.id);
@@ -269,7 +286,10 @@ export function InletOverview({
               aria-pressed={selected === row.id}
               aria-label={`预览 ${row.name} 进风`}
               data-inlet-id={row.id}
-              onClick={() => onPreview(row.id)}
+              aria-disabled={returning || undefined}
+              onClick={() => {
+                if (!returning) onPreview(row.id);
+              }}
             >
               <span
                 className="inlet-device-swatch"
@@ -329,6 +349,7 @@ export function InletOverview({
               <span>基准 {reference.name}</span>
               <button
                 aria-label="清除进风对照基准"
+                disabled={returning}
                 onClick={() => onReference(null)}
               >
                 ×
@@ -375,6 +396,7 @@ export function InletOverview({
               <button
                 ref={detailOpener}
                 className="study-open-current-details"
+                disabled={returning}
                 onClick={onDetails}
               >
                 对象详情
@@ -385,6 +407,11 @@ export function InletOverview({
               >
                 安装位
               </button>
+              {device && showAirflowEntry && (
+                <button disabled={!ready} onClick={() => onAirflow(device.id)}>
+                  查看代表气流
+                </button>
+              )}
               {device && canCompare ? (
                 <button disabled={!ready} onClick={onCompare}>
                   对照分析
@@ -393,6 +420,7 @@ export function InletOverview({
                 device && (
                   <button
                     aria-pressed={reference?.id === device.id}
+                    disabled={returning}
                     onClick={() => onReference(reference ? null : device.id)}
                   >
                     {reference ? "取消基准" : "固定为基准"}
@@ -402,7 +430,7 @@ export function InletOverview({
               <details>
                 <summary>检视与分析</summary>
                 <div>
-                  {device && (
+                  {device && !showAirflowEntry && (
                     <button
                       disabled={!ready}
                       onClick={() => onAirflow(device.id)}
@@ -422,7 +450,10 @@ export function InletOverview({
                     单对象分析
                   </button>
                   {device && reference && device.id !== reference.id && (
-                    <button onClick={() => onReference(device.id)}>
+                    <button
+                      disabled={returning}
+                      onClick={() => onReference(device.id)}
+                    >
                       替换基准
                     </button>
                   )}

@@ -28,6 +28,7 @@ export function RoomSpaceComparison({
   onExpand,
   onInspect,
   ready,
+  returning,
 }: {
   comparison: ReturnType<typeof roomRackCapacity>;
   size: number;
@@ -47,6 +48,7 @@ export function RoomSpaceComparison({
   onExpand: (id: string | null) => void;
   onInspect: (range: RackUnitRange) => void;
   ready: boolean;
+  returning: boolean;
 }) {
   const container = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -61,13 +63,20 @@ export function RoomSpaceComparison({
   }, [scroll, visible]);
   useLayoutEffect(() => {
     const panel = container.current;
-    const button = entry.current;
-    if (!restoreFocus || !ready || !panel || !button) return;
+    const target = entry.current ?? search.current;
+    if (
+      !restoreFocus ||
+      !visible ||
+      (!ready && !returning) ||
+      !panel ||
+      !target
+    )
+      return;
     panel.scrollTop = scroll.current;
-    button.focus({ preventScroll: true });
-    button.scrollIntoView({ block: "nearest" });
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
     onRestored();
-  }, [restoreFocus, ready, scroll, onRestored]);
+  }, [restoreFocus, visible, ready, returning, scroll, onRestored]);
   const matching = comparison.filter((rack) => rack.candidates.length).length;
   const singleRack = comparison.length === 1 ? comparison[0] : null;
   return (
@@ -228,8 +237,9 @@ export function RoomSpaceComparison({
                     <button
                       ref={entry}
                       className="room-space-enter"
-                      disabled={!ready}
-                      onClick={() => onInspect(current)}
+                      disabled={!ready && !returning}
+                      aria-disabled={returning || undefined}
+                      onClick={() => ready && onInspect(current)}
                     >
                       进柜核查 ↗
                     </button>
@@ -263,8 +273,9 @@ export function RoomSpaceComparison({
                         <button
                           ref={entry}
                           className="room-space-enter"
-                          disabled={!ready}
-                          onClick={() => onInspect(unknownRange)}
+                          disabled={!ready && !returning}
+                          aria-disabled={returning || undefined}
+                          onClick={() => ready && onInspect(unknownRange)}
                         >
                           进柜核对依据 ↗
                         </button>

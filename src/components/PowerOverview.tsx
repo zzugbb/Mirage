@@ -27,6 +27,7 @@ export function PowerOverview({
   selected,
   visible,
   ready,
+  returning,
   scroll,
   restoreRevision,
   onQuery,
@@ -48,6 +49,7 @@ export function PowerOverview({
   selected: string;
   visible: boolean;
   ready: boolean;
+  returning: boolean;
   scroll: RefObject<number>;
   restoreRevision: number;
   onQuery: (value: string) => void;
@@ -92,9 +94,12 @@ export function PowerOverview({
         <button
           key={item.rack.id}
           data-power-id={item.rack.id}
+          aria-disabled={returning || undefined}
           aria-pressed={item.rack.id === current.rack.id}
           title={`${item.rack.name} · ${sourceValue(item.value, "power")}`}
-          onClick={() => onRack(item.rack.id)}
+          onClick={() => {
+            if (!returning) onRack(item.rack.id);
+          }}
         >
           <b>{item.rack.name.split(" ")[0]}</b>
           <strong>
@@ -229,7 +234,10 @@ export function PowerOverview({
                 data-power-id={row.id}
                 title={budgetStateText(reading?.budgetState, ratio)}
                 aria-pressed={selected === row.id}
-                onClick={() => onPreview(row.id)}
+                aria-disabled={returning || undefined}
+                onClick={() => {
+                  if (!returning) onPreview(row.id);
+                }}
               >
                 <span>
                   <b>{row.name}</b>

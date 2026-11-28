@@ -67,9 +67,7 @@ export function StudyReturns({
             menu.current.querySelector("summary")?.focus();
           }}
         >
-          <summary aria-label="返回选项" title="返回选项">
-            更多
-          </summary>
+          <summary>{otherActions.length ? "返回选项" : "核对选项"}</summary>
           <div className="study-return-list">
             {otherActions.map((action) => (
               <button
@@ -88,14 +86,13 @@ export function StudyReturns({
               <button
                 type="button"
                 className="study-end-return"
-                title={end.label}
                 disabled={end.disabled}
                 onClick={() => {
                   close();
                   onEnd(end.onClick);
                 }}
               >
-                结束当前核对
+                {end.label}
               </button>
             )}
           </div>

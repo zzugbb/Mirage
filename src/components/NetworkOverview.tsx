@@ -15,6 +15,7 @@ export function NetworkOverview({
   scope,
   role,
   visible,
+  returning,
   restoreRevision,
   focusKey,
   onScope,
@@ -35,6 +36,7 @@ export function NetworkOverview({
   scope: NetworkOverviewScope;
   role: NetworkOverviewRole;
   visible: boolean;
+  returning: boolean;
   restoreRevision: number;
   focusKey: RefObject<string | null>;
   onScope: (scope: NetworkOverviewScope) => void;
@@ -73,7 +75,13 @@ export function NetworkOverview({
     restorePending.current = true;
   }, [visible, restoreRevision]);
   useLayoutEffect(() => {
-    if (!visible || !ready || !restorePending.current || !host.current) return;
+    if (
+      !visible ||
+      (!ready && !returning) ||
+      !restorePending.current ||
+      !host.current
+    )
+      return;
     restorePending.current = false;
     host.current.scrollTop = scroll.current;
     const active = document.activeElement;
@@ -94,11 +102,12 @@ export function NetworkOverview({
       if (row.bottom <= viewport.top || row.top >= viewport.bottom)
         entry.scrollIntoView({ block: "nearest" });
     }
-  }, [visible, restoreRevision, ready, scroll, focusKey]);
+  }, [visible, restoreRevision, ready, returning, scroll, focusKey]);
   return (
     <section
       ref={host}
       className="network-overview"
+      data-returning={returning || undefined}
       aria-label="机房网络接入图"
       onFocusCapture={(e) => {
         const key = (e.target as HTMLElement).dataset.networkFocus;
@@ -244,7 +253,10 @@ export function NetworkOverview({
                 key={sw.device.id}
                 data-network-focus={sw.device.id}
                 aria-pressed={selected === sw.device.id}
-                onClick={() => onPreview(sw.device.id)}
+                aria-disabled={returning || undefined}
+                onClick={() => {
+                  if (!returning) onPreview(sw.device.id);
+                }}
               >
                 <b>
                   接入 {sw.role} · {sw.device.name}
@@ -271,7 +283,10 @@ export function NetworkOverview({
                         data-network-focus={device.id}
                         key={role}
                         aria-pressed={selected === device.id}
-                        onClick={() => onPreview(device.id)}
+                        aria-disabled={returning || undefined}
+                        onClick={() => {
+                          if (!returning) onPreview(device.id);
+                        }}
                       >
                         <b>{device.name}</b>
                         <small>{unitLabel(device.id)}</small>

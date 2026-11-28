@@ -3749,6 +3749,15 @@
   background: #314e54;
   color: #d7f6f5;
 }
+.workspace-ui .room-space-enter[aria-disabled="true"] {
+  background: #25373b;
+  color: #a8bfc7;
+  opacity: 1;
+}
+.workspace-ui .room-space-enter[aria-disabled="true"]:focus {
+  outline: 1px solid var(--study-accent);
+  outline-offset: -2px;
+}
 .room-space-comparison .rack-space-boundary summary {
   cursor: pointer;
 }
@@ -4610,6 +4619,20 @@
 }
 .inlet-device-list small {
   display: block;
+}
+.workspace-ui .inlet-device-list button[aria-disabled="true"],
+.workspace-ui [data-returning] [aria-disabled="true"][data-network-focus],
+.workspace-ui [data-returning] [aria-disabled="true"][data-feeder-key],
+.workspace-ui [data-returning] [aria-disabled="true"][data-power-id] {
+  opacity: 1;
+  cursor: default;
+}
+.workspace-ui .inlet-device-list button[aria-disabled="true"]:focus,
+.workspace-ui [data-returning] [data-network-focus][aria-disabled="true"]:focus,
+.workspace-ui [data-returning] [data-feeder-key][aria-disabled="true"]:focus,
+.workspace-ui [data-returning] [data-power-id][aria-disabled="true"]:focus {
+  outline: 1px solid var(--study-accent);
+  outline-offset: -2px;
 }
 .inlet-device-swatch {
   width: 4px;

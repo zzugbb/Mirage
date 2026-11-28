@@ -279,7 +279,9 @@ function reviewInteractionTransition(
   ) {
     const validTarget =
       action.type === "return-room-list"
-        ? !!deviceById(action.id)
+        ? action.id === "room-01" ||
+          !!deviceById(action.id) ||
+          entityById(action.id)?.kind === "rack"
         : action.type === "return-input-scope"
           ? !!sourceMetrics(action.id).length
           : !!peakScopeIds(action.id);
