@@ -155,3 +155,52 @@ export function matchingSourceRows(
       ),
   );
 }
+
+export type PowerInputTotal = {
+  byDevice: ReadonlyMap<string, { value: number | null }>;
+  total: number | null;
+};
+
+/** 在同一整机范围内按身份配对，区分各自的有效合计与共同有效设备的变化。 */
+export function comparePowerInputs(
+  baseline: PowerInputTotal,
+  current: PowerInputTotal,
+) {
+  let sharedCount = 0,
+    sharedDelta = 0;
+  let currentOnlyCount = 0,
+    currentOnlyWatts = 0;
+  let baselineOnlyCount = 0,
+    baselineOnlyWatts = 0;
+  for (const [id, row] of current.byDevice) {
+    const prior = baseline.byDevice.get(id)?.value ?? null;
+    if (prior !== null && row.value !== null) {
+      sharedCount++;
+      sharedDelta += row.value - prior;
+    } else if (row.value !== null) {
+      currentOnlyCount++;
+      currentOnlyWatts += row.value;
+    } else if (prior !== null) {
+      baselineOnlyCount++;
+      baselineOnlyWatts += prior;
+    }
+  }
+  return {
+    sharedCount,
+    sharedDelta: sharedCount ? sharedDelta : null,
+    currentOnlyCount,
+    currentOnlyWatts: currentOnlyCount ? currentOnlyWatts : null,
+    baselineOnlyCount,
+    baselineOnlyWatts: baselineOnlyCount ? baselineOnlyWatts : null,
+    difference:
+      current.total !== null && baseline.total !== null
+        ? current.total - baseline.total
+        : null,
+  };
+}
+
+export function powerDifferenceText(value: number | null) {
+  if (value === null) return "—";
+  const rounded = Number(value.toFixed(1));
+  return (rounded > 0 ? "+" : "") + sourceValue(rounded, "power");
+}

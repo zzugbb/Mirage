@@ -1,6 +1,10 @@
 import { budgetReference } from "./budget-reference.ts";
 import { canInspectPart, partInspectionSequence } from "./part-inspection.ts";
-import { currentMetricValue, sourceMetrics } from "./reading-sources.ts";
+import {
+  currentMetricValue,
+  sourceMetrics,
+  type PowerInputTotal,
+} from "./reading-sources.ts";
 import { peakScopeIds, maximumSources } from "./peak-provenance.ts";
 import {
   createState,
@@ -26,7 +30,7 @@ import type { SimulationEvent } from "./simulation.ts";
 import { createExperience, experienceTransition } from "./tour.ts";
 import type { ExperienceAction, TourState } from "./tour.ts";
 import { powerLinks, inletPart } from "./power-config.ts";
-import { deviceById } from "./installation.ts";
+import { deviceById, devices } from "./installation.ts";
 import { networkEndpoints } from "./network.ts";
 
 type EndpointTarget = { deviceId: string; partId: string };
@@ -670,6 +674,7 @@ export function reviewPresentation(
 }
 export type ReviewPoint = {
   budget?: number | null;
+  powerInputs?: PowerInputTotal["byDevice"];
   peakSources?: string[];
   time: number;
   value: number | null;
@@ -700,6 +705,18 @@ export function reviewHistories(id: string, deviceId: string) {
       history[metric].push({
         ...(metric === "power"
           ? { budget: budgetReference(id, readings) }
+          : {}),
+        ...(metric === "power" && id === "room-01"
+          ? {
+              powerInputs: new Map(
+                devices.map((device) => [
+                  device.id,
+                  {
+                    value: currentMetricValue(readings.get(device.id), "power"),
+                  },
+                ]),
+              ),
+            }
           : {}),
         ...(metric === "temperature" && sourceIds
           ? {

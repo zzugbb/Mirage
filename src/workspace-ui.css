@@ -7525,6 +7525,33 @@
   gap: 6px;
   margin-top: 8px;
 }
+.time-comparison-values.is-room-power {
+  grid-template-columns: repeat(2, 1fr);
+}
+.time-comparison-peak-source {
+  overflow-wrap: anywhere;
+}
+.time-comparison-power-summary {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.time-comparison-power-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.time-comparison-power-summary dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.time-comparison-power-summary dd small {
+  display: inline;
+  font-weight: normal;
+}
 .time-comparison-values b,
 .time-comparison small {
   display: block;

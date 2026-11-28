@@ -1,9 +1,11 @@
 import { useRef } from "react";
 import { compareTimes } from "../time-comparison";
+import { powerDifferenceText } from "../reading-sources";
 import type { ReviewPoint } from "../review-model";
 import type { TrendMetric } from "../trend-geometry";
 import { qualityNames } from "../status";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
+import { peakNames } from "./PeakSourceProcess";
 
 export function TimeComparison({
   series,
@@ -72,32 +74,80 @@ export function TimeComparison({
           </button>
           {series.map(({ metric, label, points }) => {
             const row = compareTimes(points, reference, cursor);
+            const power = row.powerInputs;
             return (
               <article key={metric}>
                 <strong>
                   {label} · {unit(metric)}
                 </strong>
-                <div className="time-comparison-values">
+                <div
+                  className={`time-comparison-values${power ? " is-room-power" : ""}`}
+                >
                   <span>
                     基准 <b>{value(row.reference)}</b>
-                    <small>{quality(row.first)}</small>
+                    {row.first?.peakSources && (
+                      <small className="time-comparison-peak-source">
+                        来源 · {peakNames(row.first.peakSources)}
+                      </small>
+                    )}
+                    {(!power || row.reference === null) && (
+                      <small>{quality(row.first)}</small>
+                    )}
                   </span>
                   <span>
                     对照 <b>{value(row.current)}</b>
-                    <small>{quality(row.second)}</small>
+                    {row.second?.peakSources && (
+                      <small className="time-comparison-peak-source">
+                        来源 · {peakNames(row.second.peakSources)}
+                      </small>
+                    )}
+                    {(!power || row.current === null) && (
+                      <small>{quality(row.second)}</small>
+                    )}
                   </span>
-                  <span>
-                    {metric === "cooling" ? "差值（百分点）" : "差值"}{" "}
-                    <b>
-                      {row.difference !== null && row.difference > 0 ? "+" : ""}
-                      {value(row.difference)}
-                    </b>
-                    <small>
-                      {row.difference === null ? "两端需有效" : "有效读数之差"}
-                    </small>
-                  </span>
+                  {!power && (
+                    <span>
+                      {metric === "cooling" ? "差值（百分点）" : "差值"}{" "}
+                      <b>
+                        {row.difference !== null && row.difference > 0
+                          ? "+"
+                          : ""}
+                        {value(row.difference)}
+                      </b>
+                      <small>
+                        {row.difference === null
+                          ? "两端需有效"
+                          : row.first?.peakSources
+                            ? "最高值之差"
+                            : "有效读数之差"}
+                      </small>
+                    </span>
+                  )}
                 </div>
-                {row.coverageChanged && (
+                {row.peakSourcesChanged && <small>最高来源已变化。</small>}
+                {power && row.first && row.second && (
+                  <dl className="time-comparison-power-summary">
+                    <div>
+                      <dt>合计差</dt>
+                      <dd>{powerDifferenceText(power.difference)}</dd>
+                    </div>
+                    <div>
+                      <dt>共同有效设备变化</dt>
+                      <dd>
+                        {powerDifferenceText(power.sharedDelta)}{" "}
+                        <small>· {power.sharedCount} 台</small>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>有效覆盖</dt>
+                      <dd>
+                        {row.first.coverage}/{row.first.count} →{" "}
+                        {row.second.coverage}/{row.second.count} 台
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+                {!power && row.coverageChanged && (
                   <small>
                     有效覆盖已变化。
                     {(row.first?.count ?? 0) > 1
