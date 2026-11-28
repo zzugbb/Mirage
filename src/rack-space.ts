@@ -131,6 +131,10 @@ export function roomRackCapacity(size: number, rowId = "all", query = "") {
       return {
         ...layout,
         candidates,
+        hasOverlappingCandidates: candidates.some(
+          (candidate, index) =>
+            index > 0 && candidate.first <= candidates[index - 1].last,
+        ),
         availableUnits: available.size,
         longestAvailable,
         unknown,

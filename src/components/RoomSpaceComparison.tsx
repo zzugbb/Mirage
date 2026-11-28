@@ -9,6 +9,12 @@ import {
 import { spaceRangeLabel } from "../space-inspection";
 import { clearSearchOnEscape } from "../search-keyboard";
 
+function candidateCountLabel(
+  rack: ReturnType<typeof roomRackCapacity>[number],
+) {
+  return `${rack.candidates.length} 个可选起点${rack.hasOverlappingCandidates ? "，重叠项择一" : ""}`;
+}
+
 export function RoomSpaceComparison({
   comparison,
   size,
@@ -144,11 +150,18 @@ export function RoomSpaceComparison({
         </label>
       </div>
       <p role="status">
-        {singleRack
-          ? `${singleRack.rack.name} · ${singleRack.candidates.length} 个连续 ${size}U 候选`
-          : comparison.length
-            ? `${comparison.length} 柜中有 ${matching} 柜匹配连续 ${size}U`
-            : "没有匹配机柜，可调整查找或柜排。"}
+        {singleRack ? (
+          <>
+            {singleRack.rack.name} ·{" "}
+            {singleRack.candidates.length
+              ? candidateCountLabel(singleRack)
+              : `0 个连续 ${size}U 候选`}
+          </>
+        ) : comparison.length ? (
+          `${comparison.length} 柜中有 ${matching} 柜匹配连续 ${size}U`
+        ) : (
+          "没有匹配机柜，可调整查找或柜排。"
+        )}
       </p>
       <div className="room-space-key" aria-label="U 位容量图例">
         {Object.entries(capacityStatus).map(([status, label]) => (
@@ -182,8 +195,8 @@ export function RoomSpaceComparison({
               <span>
                 {singleRack
                   ? ""
-                  : rack.candidates.length
-                    ? `${rack.candidates.length} 个候选`
+                  : hasCandidates
+                    ? candidateCountLabel(rack)
                     : "无匹配候选"}{" "}
                 {expanded ? "−" : "+"}
               </span>
@@ -290,10 +303,7 @@ export function RoomSpaceComparison({
       })}
       <details className="rack-space-boundary">
         <summary>候选计算说明</summary>
-        <p>
-          分布条从低 U 到高 U。每个候选的全部 U
-          位均有可分配登记。候选可重叠，数量表示可选起点。
-        </p>
+        <p>分布条从低 U 到高 U，每个候选的全部 U 位均有可分配登记。</p>
       </details>
     </section>
   );

@@ -80,19 +80,19 @@ test("机房的 1U、2U 和 4U 候选只包含连续可分配登记，查找与�
         comparison.filter(({ rack }) => row.rackIds.includes(rack.id)),
       );
   }
+  const b04 = roomRackCapacity(2, "row-b", "Ｂ０４")[0]!;
   assert.deepEqual(
-    roomRackCapacity(
-      2,
-      spaceRows.find((row) => row.rackIds.includes("rack-a08"))!.id,
-      "Ｂ０４",
-    ).flatMap(({ candidates }) =>
-      candidates.map(({ first, last }) => [first, last]),
-    ),
+    b04.candidates.map(({ first, last }) => [first, last]),
     [
       [12, 13],
       [13, 14],
       [31, 32],
     ],
+  );
+  assert.equal(b04.hasOverlappingCandidates, true);
+  assert.equal(
+    roomRackCapacity(1, "row-b", "B04")[0]?.hasOverlappingCandidates,
+    false,
   );
   assert.equal(roomRackCapacity(4, "all", "B04")[0]?.candidates.length, 0);
   const b03 = roomRackCapacity(4, "row-b", "Ｂ０３")[0]!;
