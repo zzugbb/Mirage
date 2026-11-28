@@ -2,7 +2,9 @@ import { racks, devices, deviceById, rackForDevice } from "./installation.ts";
 import { modelForDevice, networkLinks } from "./catalog.ts";
 import {
   networkEndpoints,
+  networkSearchTerms,
   supportsNetworkPatch,
+  switchPortNumber,
   switchRole,
   switchesForRack,
   switchPorts,
@@ -12,31 +14,21 @@ import {
 export type NetworkOverviewScope = "rack" | "room" | "patch";
 export type NetworkOverviewRole = "all" | "A" | "B";
 
-// 将界面里的“端口 09”和“控制器 B”等完整字段保留为一个查找词。
-function searchTerms(query: string) {
-  return query
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/(交换机口|端口)\s+(?=\d)/g, "$1")
-    .replace(/(控制器|接入)\s+([ab])(?=$|[\s/])/g, "$1$2")
-    .trim()
-    .split(/[\s/]+/)
-    .filter(Boolean);
-}
-
 /** 多个查找词必须落在同一条配置上，不能拼接两条 A/B 接入凑出结果。 */
 function connectionMatches(link: NetworkLink, terms: string[]) {
   if (!terms.length) return true;
   const rack = rackForDevice(link.source);
   const ends = networkEndpoints(link.id);
-  const text = searchTerms(
+  const fields = networkSearchTerms(
     `${rack.id} ${rack.name} ${ends
       .map((e) => `${e.deviceId} ${e.name} ${e.portLabel} ${e.location}`)
       .join(" ")}`,
-  ).join(" ");
+  );
+  const text = fields.join(" ");
   return terms.every((term) => {
-    const port = /^(?:端口|交换机口)(\d+)$/.exec(term);
-    if (port) return Number(port[1]) === link.targetPort;
+    const port = switchPortNumber(term);
+    if (port !== null) return port === link.targetPort;
+    if (/^(?:逻辑口|口)\d+$/.test(term)) return fields.includes(term);
     const unit = /^u(\d+)$/.exec(term);
     if (unit) {
       const u = Number(unit[1]);
@@ -75,7 +67,7 @@ export function networkConnectionRows(
 
 /** 从已登记接入生成柜内关系，不把未配置端口当作可用容量。 */
 export function networkOverview(query = "") {
-  const terms = searchTerms(query);
+  const terms = networkSearchTerms(query);
   return racks.map((rack) => {
     const links = networkLinks.filter(
       (link) => devices.find((d) => d.id === link.source)?.rackId === rack.id,

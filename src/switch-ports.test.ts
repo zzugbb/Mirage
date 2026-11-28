@@ -63,6 +63,20 @@ test("查找保留全部编号，数字精确匹配，速率和对端支持多�
   );
   assert.equal(switchPortRows("sw-01", "不存在").length, 54);
 });
+test("交换机端口接受界面编号、前导零和全角输入，按同一端口精确匹配", () => {
+  const find = (query: string) =>
+    switchPortRows("sw-16", query)
+      .filter((row) => row.matches)
+      .map((row) => row.port);
+  for (const query of ["9", "09", "０９", "端口09", "端口 9", "交换机口 ０９"])
+    assert.deepEqual(find(query), [9], query);
+  assert.deepEqual(find("端口 ０９ ＳＴＯ－０３ ２５Ｇ"), [9]);
+  assert.deepEqual(find("端口 09 STO-04"), []);
+  assert.deepEqual(find("端口 １"), [1]);
+  assert.deepEqual(find("端口 １０"), [10]);
+  assert.deepEqual(find("端口 ５４ 未配置"), [54]);
+  assert.deepEqual(find("端口 55"), []);
+});
 test("键盘在速率分组内移动，边界不跳进另一组", () => {
   assert.equal(switchPortNeighbor(1, "ArrowUp"), 1);
   assert.equal(switchPortNeighbor(1, "ArrowDown"), 9);

@@ -48,6 +48,49 @@ export const switchPorts = networkSettings.switchPortGroups.flatMap((group) =>
     label: group.label,
   })),
 );
+
+// 将界面里的“端口 09”和“控制器 B”等完整字段保留为一个查找词。
+export function networkSearchTerms(query: string) {
+  return query
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/(^|[\s/])(交换机口|逻辑口|端口|口)\s+(?=\d)/g, "$1$2")
+    .replace(/(控制器|接入)\s+([ab])(?=$|[\s/])/g, "$1$2")
+    .trim()
+    .split(/[\s/]+/)
+    .filter(Boolean);
+}
+
+export function switchPortNumber(term: string) {
+  const port = /^(?:端口|交换机口)?(\d+)$/.exec(term);
+  return port ? Number(port[1]) : null;
+}
+
+export function devicePortRows(
+  deviceId: string,
+  links: NetworkLink[],
+  query: string,
+  includeUnconfigured: boolean,
+) {
+  const terms = networkSearchTerms(query);
+  return sourcePorts(deviceId).flatMap((port) => {
+    const link = links.find(
+      (link) => link.source === deviceId && link.sourcePort === port.port,
+    );
+    if (!link && !includeUnconfigured) return [];
+    const peer = link ? deviceById(link.target)! : null;
+    const text = networkSearchTerms(
+      `${String(port.port).padStart(2, "0")} ${port.name} ${peer?.name ?? ""}`,
+    ).join(" ");
+    const matches = terms.every((term) =>
+      /^(?:端口|交换机口)\d+$/.test(term)
+        ? switchPortNumber(term) === link?.targetPort
+        : text.includes(term),
+    );
+    return matches ? [{ port, link, peer }] : [];
+  });
+}
+
 export function networkDeviceId(id: string, activeDeviceId: string) {
   if (deviceById(id)) return id;
   return [

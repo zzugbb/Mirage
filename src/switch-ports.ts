@@ -5,7 +5,12 @@ import {
   partsForDevice,
   subpartsForDevice,
 } from "./catalog.ts";
-import { supportsNetworkPatch, switchPorts } from "./network.ts";
+import {
+  networkSearchTerms,
+  supportsNetworkPatch,
+  switchPortNumber,
+  switchPorts,
+} from "./network.ts";
 
 export type SwitchPortCheck = {
   switchId: string;
@@ -16,7 +21,7 @@ export type SwitchPortCheck = {
 export function switchPortRows(switchId: string, query = "") {
   if (!deviceById(switchId) || modelForDevice(switchId).category !== "switch")
     return [];
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = networkSearchTerms(query);
   return switchPorts.map((port) => {
     const link = networkLinks.find(
       (link) => link.target === switchId && link.targetPort === port.port,
@@ -30,9 +35,10 @@ export function switchPortRows(switchId: string, query = "") {
       link: link ?? null,
       peer,
       patchSupported,
-      matches: terms.every((term) =>
-        /^\d+$/.test(term) ? port.port === Number(term) : text.includes(term),
-      ),
+      matches: terms.every((term) => {
+        const number = switchPortNumber(term);
+        return number === null ? text.includes(term) : port.port === number;
+      }),
     };
   });
 }

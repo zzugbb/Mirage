@@ -7,6 +7,7 @@ import { deviceById, rackById } from "../installation";
 import { modelForDevice, unitLabel } from "../catalog";
 import { clearSearchOnEscape } from "../search-keyboard";
 import {
+  devicePortRows,
   networkLinksFor,
   networkDeviceId,
   sourcePorts,
@@ -62,30 +63,15 @@ export function NetworkConnections({
   if (!id && !rack) return null;
   const device = id ? deviceById(id)! : null;
   const isSwitch = device && modelForDevice(device.id).category === "switch";
-  const ports = device
+  const portCount = device
     ? isSwitch
-      ? switchPorts
-      : sourcePorts(device.id).map((p) => ({
-          ...p,
-          speedGbps: p.speedGbps,
-          label: p.name,
-        }))
-    : [];
-  const filtered = ports.filter((port) => {
-    const link = links.find(
-      (link) => (isSwitch ? link.targetPort : link.sourcePort) === port.port,
-    );
-    const peer = link
-      ? deviceById(isSwitch ? link.source : link.target)!
-      : null;
-    return (
-      (allPorts || !!link) &&
-      (!query.trim() ||
-        `${String(port.port).padStart(2, "0")} ${port.label} ${peer?.name ?? ""}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()))
-    );
-  });
+      ? switchPorts.length
+      : sourcePorts(device.id).length
+    : 0;
+  const filtered =
+    device && !isSwitch
+      ? devicePortRows(device.id, links, query, allPorts)
+      : [];
   return (
     <ConnectionSection
       title={activeLink ? "逻辑端口清单" : "网络接入"}
@@ -93,7 +79,7 @@ export function NetworkConnections({
       summary={
         rack
           ? `${switchesForRack(rack.id).length} 台交换机 · 配置`
-          : `${selectedId === device?.id ? "" : "整机 · "}${links.length} / ${ports.length} 口已配置`
+          : `${selectedId === device?.id ? "" : "整机 · "}${links.length} / ${portCount} 口已配置`
       }
       active={portCheck?.switchId === id}
       onInteract={onInteract}
@@ -191,10 +177,7 @@ export function NetworkConnections({
           {!activeLink && (
             <div className="network-device-context">
               <span>
-                {device.name} ·{" "}
-                {isSwitch
-                  ? `接入 ${switchRole(device.id)}`
-                  : `${ports.length} 个配置逻辑口`}
+                {device.name} · {portCount} 个配置逻辑口
               </span>
               <button onClick={() => onLocate(device.id)} disabled={!ready}>
                 定位设备 ↗
@@ -217,7 +200,7 @@ export function NetworkConnections({
             </label>
             <input
               aria-label="查找网络端口或对端"
-              placeholder="端口号或对端编号"
+              placeholder="本端名称或对端，如 SW-16 端口 09"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(event) =>
@@ -234,14 +217,7 @@ export function NetworkConnections({
               <span role="columnheader">逻辑端口 / 对端</span>
               <span role="columnheader">场景</span>
             </div>
-            {filtered.map((port) => {
-              const link = links.find(
-                (link) =>
-                  (isSwitch ? link.targetPort : link.sourcePort) === port.port,
-              );
-              const peer = link
-                ? deviceById(isSwitch ? link.source : link.target)!
-                : null;
+            {filtered.map(({ port, link, peer }) => {
               const visible =
                 link && networkMarkers(state, selectedId, link.id).length > 0;
               return (
@@ -252,33 +228,19 @@ export function NetworkConnections({
                   key={port.port}
                 >
                   <div role="cell">
-                    <strong>
-                      {isSwitch
-                        ? `端口 ${String(port.port).padStart(2, "0")}`
-                        : port.label}
-                    </strong>
+                    <strong>{port.name}</strong>
                     {link && peer ? (
                       <button
                         onClick={() => onSelect(peer.id)}
-                        aria-label={`预览对端 ${peer.name}端口${isSwitch ? link.sourcePort : link.targetPort}`}
+                        aria-label={`预览对端 ${peer.name}端口${link.targetPort}`}
                       >
-                        {peer.name} /{" "}
-                        {isSwitch
-                          ? sourcePorts(peer.id).find(
-                              (p) => p.port === link.sourcePort,
-                            )!.name
-                          : `端口 ${String(link.targetPort).padStart(2, "0")}`}{" "}
-                        ↗
+                        {peer.name} / 端口{" "}
+                        {String(link.targetPort).padStart(2, "0")} ↗
                       </button>
                     ) : (
                       <span>未配置连接</span>
                     )}
-                    <small>
-                      {port.speedGbps} Gb/s 配置
-                      {isSwitch && port.speedGbps === 100
-                        ? " · 未配置上联"
-                        : ""}
-                    </small>
+                    <small>{port.speedGbps} Gb/s 配置</small>
                   </div>
                   <div role="cell">
                     {link ? (

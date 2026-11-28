@@ -11,12 +11,34 @@ import {
   networkDeviceId,
   networkMarkers,
   networkContextIncludes,
+  devicePortRows,
 } from "./network.ts";
 import { networkLinks, modelForDevice, unitLabel } from "./catalog.ts";
 import { devices, racks } from "./installation.ts";
 import { createState, presentationKey } from "./domain.ts";
 import { NetworkGeometry } from "./scene/network.ts";
 import { createReview, reviewTransition } from "./review-model.ts";
+
+test("设备端口按本端名称和完整对端标签查找，同一行匹配且保留未配置开关", () => {
+  const find = (id: string, query = "", includeUnconfigured = false) =>
+    devicePortRows(id, networkLinksFor(id, id), query, includeUnconfigured).map(
+      ({ port, link }) => [port.port, link?.target ?? null],
+    );
+  for (const query of [
+    "SW-16 / 端口 09",
+    "ＳＷ－１６ ／ 端口 ０９",
+    "SW-16 端口9 控制器 B / 口 1",
+    "控制器 B / 口 1",
+    "02",
+  ])
+    assert.deepEqual(find("sto-03", query), [[2, "sw-16"]], query);
+  assert.deepEqual(find("sto-03", "SW-16 / 端口 10"), []);
+  assert.deepEqual(find("sto-03", "SW-16 / 端口 09 控制器 A"), []);
+  assert.deepEqual(find("sto-03", "控制器 B / 口 2"), []);
+  assert.deepEqual(find("sto-03", "控制器 B / 口 2", true), [[4, null]]);
+  assert.equal(find("sto-03", "", true).length, 4);
+  assert.deepEqual(find("srv-07", "SW-02 / 端口 03"), [[2, "sw-02"]]);
+});
 
 test("136 条接入和逻辑端口契约一致，A/B 身份显式登记，不生成 100G 上联", () => {
   assert.equal(networkLinks.length, 136);

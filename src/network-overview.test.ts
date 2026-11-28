@@ -142,6 +142,8 @@ test("交换机端口与控制器分支按字段匹配，U 位可落在任一端
   const find = (q: string) =>
     networkConnectionRows(q).map(({ link }) => link.id);
   for (const query of [
+    "B04 SW-16 9",
+    "B04 SW-16 ０９",
     "B04 SW-16 端口09",
     "B04 SW-16 端口 9",
     "Ｂ０４ Ｕ２６ 控制器 Ｂ 交换机口０９",
@@ -149,8 +151,12 @@ test("交换机端口与控制器分支按字段匹配，U 位可落在任一端
     "B04 U28 U41 控制器 B",
   ])
     assert.deepEqual(find(query), ["link-sto-03-1"]);
-  assert.deepEqual(find("B04 SW-16 端口1"), find("B04 SW-16 端口01"));
-  assert.equal(find("B04 SW-16 端口1").length, 1);
+  for (const query of ["1", "01", "端口1", "端口01"])
+    assert.deepEqual(find(`B04 SW-16 ${query}`), ["link-srv-57-1"]);
+  assert.deepEqual(find("B04 SW-16 10"), ["link-sto-04-1"]);
+  assert.deepEqual(find("B04 SRV-59 逻辑口 2"), ["link-srv-59-1"]);
+  assert.deepEqual(find("B04 STO-03 控制器 B / 口 1"), ["link-sto-03-1"]);
+  assert.deepEqual(find("B04 STO-04 控制器 B / 口 2"), []);
   assert.equal(find("B04 SW-16 端口09 控制器A").length, 0);
   assert.equal(find("B04 STO-03 U2").length, 0);
   assert.equal(find("B04 端口 00").length, 0);
