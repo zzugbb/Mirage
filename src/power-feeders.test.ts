@@ -84,6 +84,40 @@ test("跨柜两路保留各自范围，空交集与空查找不影响配置总�
   assert.equal(empty.devices, 20);
 });
 
+test("按实际安装跨度查找 B04 出线，保留两路共有范围及两侧 09 号插座", () => {
+  const pair = {
+    first: "pdu-b04-a",
+    second: "pdu-b04-b",
+    group: "both" as const,
+  };
+  const unfiltered = feederConnections({ ...pair, query: "" });
+  const readings = spatialSnapshot(40).readings;
+  const summary = feederInputSummary(unfiltered.members, readings);
+  for (const query of [
+    "B04 U26",
+    "Ｂ０４ Ｕ２６",
+    "B04 U25–28",
+    "B04 STO-03",
+  ]) {
+    const result = feederConnections({ ...pair, query });
+    const [row] = result.matching;
+    assert.equal(result.matching.length, 1, query);
+    assert.equal(row.device.id, "sto-03");
+    assert.equal(row.units, "U25–28");
+    assert.deepEqual(
+      row.links.map(({ pduId, outlet }) => [pduId, outlet]),
+      [
+        ["pdu-b04-a", 9],
+        ["pdu-b04-b", 9],
+      ],
+    );
+    assert.deepEqual(result.members, unfiltered.members);
+    assert.deepEqual(feederInputSummary(result.members, readings), summary);
+  }
+  for (const query of ["B03 U26", "B04 U29 STO-03", "B04 U0"])
+    assert.deepEqual(feederConnections({ ...pair, query }).matching, [], query);
+});
+
 test("从任一出线设备行保持原支路，可在柜前换到本机另一出线并定位实际插座", () => {
   const room = reviewTransition(createReview(), {
     type: "focus-resource",

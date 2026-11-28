@@ -188,7 +188,7 @@ export function PowerFeeders({
         <input
           ref={search}
           aria-label="出线核查查找设备"
-          placeholder="查找机柜或设备编号"
+          placeholder="机柜、设备编号或 U 位"
           value={query}
           onChange={(e) => onChange({ ...selection, query: e.target.value })}
           onKeyDown={(event) => {

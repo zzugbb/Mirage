@@ -3,6 +3,7 @@ import { devices, rackForDevice } from "./installation.ts";
 import { pdus, powerLinks } from "./power-config.ts";
 
 import { deviceSourceRows, sourceValue } from "./reading-sources.ts";
+import { deviceSearchMatcher } from "./review-resources.ts";
 import type { SpatialReading } from "./spatial.ts";
 
 type Membership = "first" | "both" | "second";
@@ -55,14 +56,12 @@ export function feederConnections(selection: FeederSelection) {
     );
   const counts = { first: 0, both: 0, second: 0 };
   for (const row of rows) counts[row.membership]++;
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesSearch = deviceSearchMatcher(query);
   const members = rows.filter(
     (row) => group === "all" || row.membership === group,
   );
   const matching = members.filter((row) =>
-    terms.every((term) =>
-      (row.rack.name + " " + row.device.name).toLowerCase().includes(term),
-    ),
+    matchesSearch(row.device.id, `${row.rack.name} ${row.device.name}`),
   );
   return {
     counts,

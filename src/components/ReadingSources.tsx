@@ -158,7 +158,7 @@ export function ReadingSources({
             <input
               ref={search}
               aria-label="查找汇总输入设备"
-              placeholder="设备或机柜编号"
+              placeholder="设备编号、机柜或 U 位"
               value={current.query}
               onChange={(e) => onChange({ ...current, query: e.target.value })}
               onKeyDown={(event) => clearSearchOnEscape(event, clearQuery)}

@@ -161,3 +161,37 @@ test("输入名单按读数稳定排序，分组和机柜查询只筛选名单�
   );
   assert.equal(sources.value, value);
 });
+
+test("用安装 U 位查找过期整机，两种指标保留各自的最后观测", () => {
+  const readings = spatialSnapshot(45).readings;
+  for (const [metric, lastValue] of [
+    ["temperature", "26.2 °C"],
+    ["power", "109.2 W"],
+  ] as const) {
+    const sources = readingSources("room-01", metric, readings)!;
+    for (const query of ["B04 U11", "Ｂ０４ Ｕ１１", "B04 U10–11"]) {
+      const rows = matchingSourceRows(sources, { group: "excluded", query });
+      assert.deepEqual(
+        rows.map(({ id }) => id),
+        ["srv-59"],
+        query,
+      );
+      assert.equal(rows[0].value, null);
+      assert.equal(
+        rows[0].detail,
+        `最后观测 44 秒 · ${lastValue}，未计入当前汇总`,
+      );
+      assert.deepEqual(
+        matchingSourceRows(sources, { group: "included", query }),
+        [],
+      );
+    }
+    assert.deepEqual(
+      matchingSourceRows(sources, {
+        group: "excluded",
+        query: "B03 U11 SRV-59",
+      }),
+      [],
+    );
+  }
+});

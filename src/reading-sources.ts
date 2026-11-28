@@ -9,6 +9,7 @@ import {
 import { unitLabel } from "./catalog.ts";
 import { coolingDeviceIds, isCoolingSource } from "./cooling.ts";
 import { isPowerFacility, powerDeviceIds } from "./power-config.ts";
+import { deviceSearchMatcher } from "./review-resources.ts";
 import { lifecycleNames } from "./status.ts";
 import type { SpatialReading } from "./spatial.ts";
 
@@ -145,14 +146,11 @@ export function matchingSourceRows(
   sources: ReadingSources,
   check: Pick<SourceCheck, "group" | "query">,
 ) {
-  const normalize = (s: string) => s.toLowerCase().replace(/[\s\-_–]/g, "");
-  const terms = check.query.trim().split(/\s+/).filter(Boolean).map(normalize);
+  const matchesSearch = deviceSearchMatcher(check.query);
   return sources.rows.filter(
     (r) =>
       r.included === (check.group === "included") &&
-      terms.every((term) =>
-        normalize(`${r.id} ${r.name} ${r.rack}`).includes(term),
-      ),
+      matchesSearch(r.id, `${r.id} ${r.name} ${r.rack}`),
   );
 }
 
