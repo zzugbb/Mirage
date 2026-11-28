@@ -8579,6 +8579,20 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.feeder-comparison .feeder-comparison-summary {
+  display: grid;
+  gap: 4px;
+  padding-block: 7px;
+  border-block: 1px solid var(--study-line);
+}
+.feeder-comparison-summary dd {
+  text-align: right;
+  font-weight: 600;
+}
+.feeder-comparison-summary dd small {
+  color: var(--study-muted);
+  font-weight: 400;
+}
 
 .feeder-comparison-details > summary {
   display: flex;
@@ -8597,13 +8611,6 @@
 }
 .feeder-comparison-details[open] > summary::after {
   content: "−";
-}
-.feeder-difference {
-  margin-inline-start: auto;
-  font-variant-numeric: tabular-nums;
-}
-.feeder-comparison-details[open] .feeder-difference {
-  display: none;
 }
 .feeder-energy {
   display: grid;

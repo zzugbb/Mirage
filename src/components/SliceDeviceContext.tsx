@@ -41,7 +41,7 @@ export function SliceDeviceContext({
       </p>
       <dl>
         <div>
-          <dt>设备进风</dt>
+          <dt>设备模拟进风</dt>
           <dd>
             {context.temperature === null
               ? context.unavailable

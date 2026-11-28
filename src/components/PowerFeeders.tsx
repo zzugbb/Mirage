@@ -252,6 +252,26 @@ export function PowerFeeders({
                   onChange={(e) => onSeek(Number(e.target.value))}
                 />
               </label>
+              <dl className="feeder-comparison-summary">
+                <div>
+                  <dt>合计差（当前 − 基准）</dt>
+                  <dd>{feederDifferenceText(comparison.difference)}</dd>
+                </div>
+                <div>
+                  <dt>共同有效设备变化</dt>
+                  <dd>
+                    {feederDifferenceText(comparison.sharedDelta)}{" "}
+                    <small>· {comparison.sharedCount} 台</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>有效覆盖</dt>
+                  <dd>
+                    {baseline.coverage}/{baseline.count} → {summary.coverage}/
+                    {summary.count} 台
+                  </dd>
+                </div>
+              </dl>
               <details
                 className="feeder-comparison-details"
                 open={!!reference.showDetails}
@@ -270,26 +290,13 @@ export function PowerFeeders({
                   });
                 }}
               >
-                <summary>
-                  对照明细
-                  <b className="feeder-difference">
-                    {feederDifferenceText(comparison.difference)}
-                  </b>
-                </summary>
+                <summary>对照明细</summary>
                 <dl>
                   <div>
                     <dt>
                       基准合计 · {baseline.coverage}/{baseline.count} 台
                     </dt>
                     <dd>{sourceValue(baseline.total, "power")}</dd>
-                  </div>
-                  <div>
-                    <dt>合计差（当前 − 基准）</dt>
-                    <dd>{feederDifferenceText(comparison.difference)}</dd>
-                  </div>
-                  <div>
-                    <dt>共同有效设备变化 · {comparison.sharedCount} 台</dt>
-                    <dd>{feederDifferenceText(comparison.sharedDelta)}</dd>
                   </div>
                   <div>
                     <dt>仅当前有效 · {comparison.currentOnlyCount} 台计入</dt>

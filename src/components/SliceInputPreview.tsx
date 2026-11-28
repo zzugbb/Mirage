@@ -74,7 +74,7 @@ export function SliceInputPreview({
         returning
           ? "返回预览前的对象"
           : peak
-            ? `${peak.id === selectedId ? "已选" : "预览"}切片最高输入 ${name}，${peak.temperature.toFixed(1)} 摄氏度`
+            ? `${peak.id === selectedId ? "已选" : "预览"}最高进风输入 ${name}，${peak.temperature.toFixed(1)} 摄氏度`
             : "无有效进风输入"
       }
       onClick={() => {
@@ -94,7 +94,7 @@ export function SliceInputPreview({
         </>
       ) : (
         <>
-          <span>切片最高输入{peak && ` · ${name}`}</span>
+          <span>最高进风输入{peak && ` · ${name}`}</span>
           <span>
             {peak
               ? `${peak.temperature.toFixed(1)} °C${peak.id === selectedId ? " · 已选" : " ↗"}`
@@ -121,7 +121,7 @@ export function SliceInputPreview({
             <span>
               {slice.min === null
                 ? "无有效估计"
-                : `约 ${slice.min.toFixed(1)}–${slice.max!.toFixed(1)} °C`}
+                : `估计 ${slice.min.toFixed(1)}–${slice.max!.toFixed(1)} °C`}
             </span>
           </>
         }

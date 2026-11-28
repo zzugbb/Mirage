@@ -9,7 +9,7 @@ export function DeviceSampleSummary({
   reading: SpatialReading;
   onReplay?: (time: number) => void;
 }) {
-  const { quality, observedAt, temperature, power } = reading;
+  const { quality, observedAt, temperature, power, lifecycle } = reading;
   if (quality !== "valid" && quality !== "stale") return null;
   if (quality === "valid" && observedAt === null) return null;
   const sampledAt = observedAt !== null ? simulationClock(observedAt) : null;
@@ -21,7 +21,12 @@ export function DeviceSampleSummary({
       data-quality={quality}
     >
       {quality === "valid" ? (
-        <p>当前读数 · 模拟采样 {sampledAt}</p>
+        <>
+          <p>当前读数 · 模拟采样 {sampledAt}</p>
+          {lifecycle === "stopped" && temperature === null && power === 0 && (
+            <p>停机 · 零功耗有效 · 无进风读数</p>
+          )}
+        </>
       ) : (
         <>
           <p className="device-sample-current">

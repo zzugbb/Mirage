@@ -3,6 +3,7 @@ import { InletDifferenceProcess } from "./InletDifferenceProcess";
 import { useMemo, useState, type RefObject } from "react";
 import { inletHistory, inletPairSnapshot } from "../inlet-pair";
 import { reviewEvents } from "../review-model";
+import { simulationClock } from "../time-comparison";
 import { ReviewTrend } from "./ReviewTrend";
 import { AnalysisEvents } from "./AnalysisEvents";
 
@@ -56,7 +57,12 @@ export function InletPairAnalysis({
         <strong>双设备进风对照</strong>
         <button onClick={onClose}>单对象分析</button>
       </header>
-      <p className="inlet-pair-time">整机进风 · 模拟</p>
+      <p className="inlet-pair-time">
+        整机进风 · 模拟 ·{" "}
+        {cursor === time
+          ? `曲线与场景 ${simulationClock(time)}`
+          : `曲线游标 ${simulationClock(cursor)} · 场景 ${simulationClock(time)}`}
+      </p>
       <div className="inlet-pair-readings">
         {[pair.first, pair.second].map((point, index) => (
           <button

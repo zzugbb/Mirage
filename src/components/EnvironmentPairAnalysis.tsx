@@ -11,6 +11,7 @@ import {
   type EnvironmentMetric,
 } from "../environment-monitoring";
 import { trendMetricNames } from "../trend-geometry";
+import { simulationClock } from "../time-comparison";
 import { ReviewTrend } from "./ReviewTrend";
 
 export function EnvironmentPairAnalysis({
@@ -67,7 +68,6 @@ export function EnvironmentPairAnalysis({
         <strong>双测点时间对照</strong>
         <button onClick={onClose}>单测点分析</button>
       </header>
-      <p>固定点位 · 模拟</p>
       <div
         className="environment-pair-metrics"
         role="group"
@@ -85,6 +85,12 @@ export function EnvironmentPairAnalysis({
           </button>
         ))}
       </div>
+      <p className="environment-pair-time">
+        固定点位 · 模拟 ·{" "}
+        {cursor === time
+          ? `曲线与场景 ${simulationClock(time)}`
+          : `曲线游标 ${simulationClock(cursor)} · 场景 ${simulationClock(time)}`}
+      </p>
       <div className="environment-pair-readings">
         {[first, second].map((probe, index) => {
           const reading = index ? row.right : row.left;
