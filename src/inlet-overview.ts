@@ -1,6 +1,7 @@
 import { racks } from "./installation.ts";
 import { rackInstallation } from "./rack-installation.ts";
 import { readingSources } from "./reading-sources.ts";
+import { deviceSearchMatcher } from "./review-resources.ts";
 import type { SpatialReading } from "./spatial.ts";
 
 export type InletOverviewScope = "rack" | "room";
@@ -13,7 +14,7 @@ export function inletOverview(
   query = "",
   filter: InletOverviewFilter = "all",
 ) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesSearch = deviceSearchMatcher(query);
   return racks.map((rack) => {
     const installation = rackInstallation(rack.id)!;
     const sources = readingSources(rack.id, "temperature", readings)!;
@@ -33,10 +34,9 @@ export function inletOverview(
       matching: rows.filter(
         (row) =>
           (filter === "all" || row.included === (filter === "included")) &&
-          terms.every((term) =>
-            `${row.id} ${row.name} ${row.location} ${row.reason}`
-              .toLowerCase()
-              .includes(term),
+          matchesSearch(
+            row.id,
+            `${row.id} ${row.name} ${row.location} ${row.reason}`,
           ),
       ),
     };

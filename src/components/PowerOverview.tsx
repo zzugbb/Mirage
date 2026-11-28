@@ -288,20 +288,21 @@ export function PowerOverview({
           })}
         </FocusedResultList>
         {!rows.length && (
-          <p role="status">
-            当前范围没有匹配设备；可调整范围或
-            <button
-              ref={watchResult}
-              onClick={() => {
-                search.current?.focus();
-                onQuery("");
-                onFilter("all");
-              }}
-            >
-              清除对照筛选
-            </button>
-            。
-          </p>
+          <div>
+            <p role="status">当前范围没有匹配设备。</p>
+            {(filter !== "all" || query.trim()) && (
+              <button
+                ref={watchResult}
+                onClick={() => {
+                  search.current?.focus();
+                  if (filter === "all") onQuery("");
+                  else onFilter("all");
+                }}
+              >
+                {filter === "all" ? "清除查找" : "显示全部数据状态"}
+              </button>
+            )}
+          </div>
         )}
         <details>
           <summary>计量与预算边界</summary>

@@ -13,6 +13,11 @@ import {
   type PowerScene,
 } from "./power-paths.ts";
 import { powerPairLinks } from "./power-view.ts";
+import {
+  matchesRackUnits,
+  normalizeResourceTerm,
+  rackUnitQuery,
+} from "./review-resources.ts";
 import type { AppState } from "./domain.ts";
 
 type OutletPosition = {
@@ -100,7 +105,9 @@ export function pduOutlet(pduId: string, outlet: number | null) {
 /** 编号随配置高度递增，俯看列表按高到低排列；查找只淡化，不重排插座。 */
 export function pduOutlets(pduId: string, query = "") {
   if (!pduById(pduId)) return [];
-  const term = query.trim().toLowerCase();
+  const term = query.normalize("NFKC").trim().toLowerCase();
+  const outlet = /^\d+$/.test(term) ? Number(term) : null;
+  const units = rackUnitQuery({ level: "room" }, term);
   return Array.from({ length: powerSettings.outletsPerPdu }, (_, index) => {
     const row = pduOutlet(pduId, powerSettings.outletsPerPdu - index)!;
     const text = [
@@ -112,14 +119,16 @@ export function pduOutlets(pduId: string, query = "") {
     ]
       .join(" ")
       .toLowerCase();
-    return {
-      ...row,
-      matches:
-        !term ||
-        (/^\d+$/.test(term)
-          ? row.outlet === Number(term)
-          : text.includes(term)),
-    };
+    let matches;
+    if (outlet !== null) matches = row.outlet === outlet;
+    else if (units) {
+      const description = normalizeResourceTerm(text);
+      matches =
+        !!row.device &&
+        matchesRackUnits(row.device, units) &&
+        units.terms.every((word) => description.includes(word));
+    } else matches = text.includes(term);
+    return { ...row, matches };
   });
 }
 

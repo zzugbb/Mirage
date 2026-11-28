@@ -6,6 +6,7 @@ import {
   subpartsForDevice,
 } from "./catalog.ts";
 import { simulationClock } from "./time-comparison.ts";
+import { deviceSearchMatcher } from "./review-resources.ts";
 import type { SpatialReading } from "./spatial.ts";
 
 export type AlarmSeverity = "all" | "critical" | "warning";
@@ -28,7 +29,7 @@ export function alarmQueue(
   query = "",
   severity: AlarmSeverity = "all",
 ) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesSearch = deviceSearchMatcher(query);
   const all = devices
     .flatMap((device) => {
       const reading = readings.get(device.id);
@@ -55,18 +56,10 @@ export function alarmQueue(
       (row) =>
         (severity === "all" ||
           row.reading.alarm === (severity === "critical" ? 2 : 1)) &&
-        terms.every((term) => {
-          if (/^u\d+$/.test(term)) {
-            const unit = Number(term.slice(1));
-            return (
-              unit >= row.device.startUnit &&
-              unit < row.device.startUnit + modelForDevice(row.device.id).units
-            );
-          }
-          return `${row.device.name} ${row.device.id} ${row.location} ${modelForDevice(row.device.id).name}`
-            .toLowerCase()
-            .includes(term);
-        }),
+        matchesSearch(
+          row.device.id,
+          `${row.device.name} ${row.device.id} ${row.location} ${modelForDevice(row.device.id).name}`,
+        ),
     ),
   };
 }

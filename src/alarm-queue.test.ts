@@ -9,6 +9,8 @@ import {
 import { spatialSnapshot } from "./spatial.ts";
 import { devices } from "./installation.ts";
 import { partsForDevice, subpartsForDevice } from "./catalog.ts";
+import { inletOverview } from "./inlet-overview.ts";
+import { powerOverview } from "./power-overview.ts";
 
 test("整个模拟周期的设备队列与机房告警数一致，不重复计算机柜或部件", () => {
   for (let time = 0; time <= 120; time++) {
@@ -59,6 +61,38 @@ test("告警查找支持柜位与设备的多词交集，严重度筛选不改�
     alarmQueue(readings).rows,
     alarmQueue(new Map([...readings].reverse())).rows,
   );
+});
+
+test("告警、进风和功耗查找按同一安装跨度匹配 U 位", () => {
+  const { readings } = spatialSnapshot(40);
+  for (const [query, active, comparisons] of [
+    ["A01 U3", ["srv-07"], ["srv-07"]],
+    ["A01 U4", ["srv-07"], ["srv-07"]],
+    ["A01 U4–4 SRV-07", ["srv-07"], ["srv-07"]],
+    ["Ａ０１机柜 / Ｕ４", ["srv-07"], ["srv-07"]],
+    ["Ａ０１ ＳＲＶ－０７", ["srv-07"], ["srv-07"]],
+    ["A01 U41", [], ["sw-02"]],
+    ["A01 U4 SW-02", [], []],
+    ["A01 U40", [], []],
+    ["A01 U43", [], []],
+    ["A01 U4–3", [], []],
+    ["A01 U3 U4", [], []],
+  ] as const) {
+    assert.deepEqual(
+      alarmQueue(readings, query).rows.map(({ device }) => device.id),
+      active,
+      query,
+    );
+    for (const overview of [inletOverview, powerOverview]) {
+      assert.deepEqual(
+        overview(readings, query).flatMap(({ matching }) =>
+          matching.map(({ id }) => id),
+        ),
+        comparisons,
+        query,
+      );
+    }
+  }
 });
 
 test("缺失、过期、离线不当作活动告警或恢复，有效零值仍是有效读数", () => {

@@ -5755,12 +5755,16 @@ export function Workspace() {
     setSourceReturning(false);
     sourceReturnFocus.current = null;
     sourceTrigger.current = nextMetric;
-    setSourceCheck({
-      sourceId: selected,
-      metric: nextMetric,
-      group: next.excluded ? "excluded" : "included",
-      query: "",
-    });
+    setSourceCheck(
+      activeSourceCheck
+        ? { ...activeSourceCheck, metric: nextMetric }
+        : {
+            sourceId: selected,
+            metric: nextMetric,
+            group: next.excluded ? "excluded" : "included",
+            query: "",
+          },
+    );
     if (activeSourceCheck) {
       const section =
         inspectorRef.current?.querySelector<HTMLElement>(".reading-sources");

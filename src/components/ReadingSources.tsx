@@ -120,7 +120,7 @@ export function ReadingSources({
                   aria-pressed={current.metric === metric}
                   onClick={() => {
                     if (current.metric !== metric)
-                      onChange({ ...current, metric, query: "" });
+                      onChange({ ...current, metric });
                   }}
                 >
                   {metric === "temperature" ? "进风温度" : "输入功耗"}

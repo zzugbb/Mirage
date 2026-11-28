@@ -59,6 +59,35 @@ test("插座查找保留全部配置位置，支持编号与对端，未连接�
   assert.deepEqual(pduOutlets("unknown"), []);
 });
 
+test("两侧 PDU 按设备安装跨度匹配 U 位，插座编号查找和物理顺序保留", () => {
+  const order = Array.from({ length: 24 }, (_, i) => 24 - i);
+  for (const pdu of ["pdu-a01-a", "pdu-a01-b"]) {
+    for (const [query, expected] of [
+      ["U4", [3]],
+      ["U3–4", [3]],
+      ["Ａ０１ Ｕ４", [3]],
+      ["U4 SW-02", []],
+      ["U41", [10]],
+      ["U43", []],
+      ["03", [3]],
+      ["10", [10]],
+      ["24", [24]],
+    ] as const) {
+      const rows = pduOutlets(pdu, query);
+      assert.deepEqual(
+        rows.map((row) => row.outlet),
+        order,
+      );
+      assert.deepEqual(
+        rows.filter((row) => row.matches).map((row) => row.outlet),
+        expected,
+        `${pdu} ${query}`,
+      );
+      assert.equal(rows.find((row) => row.outlet === 3)?.device?.id, "srv-07");
+    }
+  }
+});
+
 test("未连接插座仅标记配置位置，不沿用上一次支路或整机代表连接", () => {
   const state = createState(),
     visit = { pduId: "pdu-a01-a", outlet: 24, query: "", scroll: 0 };

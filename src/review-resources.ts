@@ -215,6 +215,39 @@ export function rackUnitQuery(
       : undefined;
   return { first, last, rack, terms, error, blanking };
 }
+
+export function matchesRackUnits(
+  device: (typeof devices)[number],
+  units: NonNullable<ReturnType<typeof rackUnitQuery>>,
+) {
+  return (
+    !units.error &&
+    (!units.rack || device.rackId === units.rack.id) &&
+    device.startUnit <= units.last &&
+    device.startUnit + modelForDevice(device.id).units - 1 >= units.first
+  );
+}
+
+export function deviceSearchMatcher(query: string) {
+  const input = query.normalize("NFKC").trim();
+  const units = rackUnitQuery({ level: "room" }, input);
+  const terms =
+    units?.terms ??
+    input
+      .split(/[\s/]+/)
+      .filter(Boolean)
+      .map(normalizeResourceTerm);
+  return (id: string, description: string) => {
+    if (units) {
+      const device = deviceById(id);
+      if (!device || !matchesRackUnits(device, units)) return false;
+    }
+    if (!terms.length) return true;
+    const text = normalizeResourceTerm(description.normalize("NFKC"));
+    return terms.every((term) => text.includes(term));
+  };
+}
+
 export function findResources(
   state: AppState,
   query: string,
@@ -238,14 +271,8 @@ export function findResources(
   if (units || terms.length || filter !== "all")
     return catalog.filter((resource) => {
       if (units) {
-        const d = deviceById(resource.id);
-        if (
-          !d ||
-          (units.rack && d.rackId !== units.rack.id) ||
-          d.startUnit > units.last ||
-          d.startUnit + modelForDevice(d.id).units - 1 < units.first
-        )
-          return false;
+        const device = deviceById(resource.id);
+        if (!device || !matchesRackUnits(device, units)) return false;
       }
       return (
         (resource.kind !== "part" || state.level === "device") &&

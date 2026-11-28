@@ -1,6 +1,7 @@
 import { racks, devices, deviceById, rackById } from "./installation.ts";
 import { partsForDevice, subpartsForDevice } from "./catalog.ts";
 import { readingSources } from "./reading-sources.ts";
+import { deviceSearchMatcher } from "./review-resources.ts";
 import { powerDeviceIds } from "./power-config.ts";
 import { budgetRatio } from "./power-budget.ts";
 import type { SpatialReading } from "./spatial.ts";
@@ -11,7 +12,7 @@ export function powerOverview(
   query = "",
   filter: PowerOverviewFilter = "all",
 ) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesSearch = deviceSearchMatcher(query);
   return racks.map((rack) => {
     const sources = readingSources(rack.id, "power", readings)!;
     const rows = [...sources.rows].sort(
@@ -26,10 +27,9 @@ export function powerOverview(
             (filter === "included" && row.included) ||
             (filter === "excluded" && !row.included) ||
             (filter === "zero" && row.included && row.value === 0)) &&
-          terms.every((term) =>
-            `${row.id} ${row.name} ${row.location} ${row.reason}`
-              .toLowerCase()
-              .includes(term),
+          matchesSearch(
+            row.id,
+            `${row.id} ${row.name} ${row.location} ${row.reason}`,
           ),
       ),
       rows,

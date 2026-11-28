@@ -229,11 +229,11 @@ export function AlarmQueue({
                 ref={watchResult}
                 onClick={() => {
                   search.current?.focus();
-                  onQuery("");
-                  onSeverity("all");
+                  if (severity === "all") onQuery("");
+                  else onSeverity("all");
                 }}
               >
-                清除告警筛选
+                {severity === "all" ? "清除查找" : "显示全部级别"}
               </button>
             )}
           </p>
