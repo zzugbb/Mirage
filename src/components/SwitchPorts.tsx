@@ -8,6 +8,7 @@ import {
 import { deviceById, rackForDevice } from "../installation";
 import { unitLabel } from "../catalog";
 import { sourcePorts } from "../network";
+import { clearSearchOnEscape } from "../search-keyboard";
 
 export function SwitchPorts({
   showCard,
@@ -67,12 +68,9 @@ export function SwitchPorts({
           onChange={(event) =>
             onChange({ ...check, query: event.target.value })
           }
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && check.query) {
-              event.stopPropagation();
-              onChange({ ...check, query: "" });
-            }
-          }}
+          onKeyDown={(event) =>
+            clearSearchOnEscape(event, () => onChange({ ...check, query: "" }))
+          }
         />
       </label>
       {[25, 100].map((speed) => (

@@ -18,6 +18,7 @@ import {
 import { scenario } from "../simulation";
 import type { SpatialReading } from "../spatial";
 import { sourceValue } from "../reading-sources";
+import { clearSearchOnEscape } from "../search-keyboard";
 
 export function PowerFeeders({
   selection,
@@ -191,12 +192,11 @@ export function PowerFeeders({
           placeholder="机柜、设备编号或 U 位"
           value={query}
           onChange={(e) => onChange({ ...selection, query: e.target.value })}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || !query) return;
-            event.preventDefault();
-            event.stopPropagation();
-            onChange({ ...selection, query: "" });
-          }}
+          onKeyDown={(event) =>
+            clearSearchOnEscape(event, () =>
+              onChange({ ...selection, query: "" }),
+            )
+          }
         />
         <section className="feeder-input-summary" aria-label="所选范围整机输入">
           <div>

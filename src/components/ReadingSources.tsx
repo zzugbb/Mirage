@@ -79,7 +79,11 @@ export function ReadingSources({
       onPointerDownCapture={onInteract}
       onKeyDownCapture={onInteract}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && opened) {
+        if (
+          event.key === "Escape" &&
+          opened &&
+          !event.nativeEvent.isComposing
+        ) {
           event.preventDefault();
           event.stopPropagation();
           const detail = (
