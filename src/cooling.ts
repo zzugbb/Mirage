@@ -67,11 +67,14 @@ export function coolingSummary(
     quality[reading?.quality ?? "missing"]++;
     if (reading) lifecycle[reading.lifecycle]++;
   }
+  const maximum = valid[0]?.temperature ?? null;
   return {
     count: unique.length,
     coverage: valid.length,
-    maximum: valid[0]?.temperature ?? null,
-    hottestId: valid[0]?.id ?? null,
+    maximum,
+    hottestIds: valid
+      .filter((reading) => reading.temperature === maximum)
+      .map((reading) => reading.id),
     alarmIds: unique.filter((id) => (readings.get(id)?.alarm ?? 0) > 0),
     quality,
     lifecycle,

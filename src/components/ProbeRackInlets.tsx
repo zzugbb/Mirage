@@ -18,7 +18,9 @@ export function ProbeRackInlets({
   visitedDevice,
   check,
   restore,
+  restorePreview,
   onCheck,
+  onPreview,
   onLocate,
   onAirflow,
 }: {
@@ -28,7 +30,9 @@ export function ProbeRackInlets({
   visitedDevice?: string;
   check: ProbeInputCheck | null;
   restore: RefObject<string | null>;
+  restorePreview: boolean;
   onCheck: (check: ProbeInputCheck | null) => void;
+  onPreview: (id: string) => void;
   onLocate: (id: string, fromInputs: boolean) => void;
   onAirflow: (rackId: string, id: string) => void;
 }) {
@@ -50,19 +54,23 @@ export function ProbeRackInlets({
     [probeId, checkedRack],
   );
   const members = useRef<HTMLDivElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const previewRackButton = useRef<HTMLButtonElement>(null);
   const activeFilter = useRef<HTMLButtonElement>(null);
   const watchResult = useResultFocusFallback(activeFilter);
   useEffect(() => {
     if (!ready || !restore.current) return;
-    const button = members.current?.querySelector<HTMLButtonElement>(
-      `[data-probe-input="${restore.current}"]`,
-    );
+    const button = restorePreview
+      ? (previewButton.current ?? previewRackButton.current)
+      : members.current?.querySelector<HTMLButtonElement>(
+          `[data-probe-input="${restore.current}"]`,
+        );
     if (button) {
       button.focus({ preventScroll: true });
       button.scrollIntoView({ block: "nearest" });
       restore.current = null;
     }
-  }, [ready, check, rows, restore]);
+  }, [ready, check, rows, restore, restorePreview]);
   return (
     <ConnectionSection
       className="probe-rack-inlets"
@@ -70,14 +78,21 @@ export function ProbeRackInlets({
       summary={round.row.name + " · " + round.racks.length + " 柜"}
       active={!!visitedDevice || !!check}
     >
-      {rows.map(({ rack, device, coverage, count, maximum, inputs }) => {
+      {rows.map(({ rack, peaks, coverage, count, maximum, inputs }) => {
         const expanded = check?.rackId === rack.id;
+        const tied = peaks.length > 1;
         const visible = expanded
           ? inputs.filter((input) => input.included === check.included)
           : [];
         return (
           <div key={rack.id} className="probe-rack-inlet">
             <button
+              ref={
+                restorePreview &&
+                inputs.some((input) => input.id === visitedDevice)
+                  ? previewRackButton
+                  : undefined
+              }
               className="probe-rack-coverage"
               aria-expanded={expanded}
               aria-label={`核对 ${rack.name} 进风输入，有效 ${coverage}/${count}`}
@@ -94,17 +109,45 @@ export function ProbeRackInlets({
                 有效 {coverage}/{count} {expanded ? "−" : "+"}
               </small>
             </button>
-            {device && maximum !== null ? (
-              <button
-                disabled={!ready}
-                onClick={() => onLocate(device.id, false)}
-                aria-label={`定位 ${rack.name} ${device.name} ${unitLabel(device.id)} 安装位`}
-              >
-                <span>
-                  {device.name} · {unitLabel(device.id)}
-                </span>
-                <b>{maximum.toFixed(1)} °C ↗</b>
-              </button>
+            {maximum !== null ? (
+              <div className="probe-rack-peaks" data-tied={tied || undefined}>
+                {tied && <small>并列最高 · {maximum.toFixed(1)} °C</small>}
+                {peaks.map((device) => (
+                  <div key={device.id} className="probe-rack-peak">
+                    {tied && (
+                      <button
+                        className="probe-rack-peak-preview"
+                        ref={
+                          device.id === visitedDevice
+                            ? previewButton
+                            : undefined
+                        }
+                        aria-label={`预览 ${rack.name} ${device.name} 并列最高进风`}
+                        onClick={() => onPreview(device.id)}
+                      >
+                        <span>{device.name} ↗</span>
+                        <small>{unitLabel(device.id)}</small>
+                      </button>
+                    )}
+                    <button
+                      disabled={!ready}
+                      onClick={() => onLocate(device.id, false)}
+                      aria-label={`定位 ${rack.name} ${device.name} ${unitLabel(device.id)} 安装位`}
+                    >
+                      {tied ? (
+                        "安装位 ↗"
+                      ) : (
+                        <>
+                          <span>
+                            {device.name} · {unitLabel(device.id)}
+                          </span>
+                          <b>{maximum.toFixed(1)} °C ↗</b>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
             ) : (
               <small>无有效进风</small>
             )}

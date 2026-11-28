@@ -2569,6 +2569,14 @@
 .cooling-response-summary {
   padding: 0 22px 12px;
 }
+.cooling-peak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cooling-peak-actions > small {
+  flex-basis: 100%;
+}
 
 .network-trace {
   margin: 0 16px 12px;
@@ -5873,6 +5881,9 @@
   font-size: 11px;
   color: #a3b6c2;
 }
+.cooling-range-reset {
+  justify-self: start;
+}
 .cooling-range-browser input,
 .cooling-range-browser select {
   width: 100%;
@@ -8499,6 +8510,20 @@
 .probe-rack-inlet .probe-rack-coverage {
   display: grid;
   justify-content: start;
+}
+.probe-rack-peak > button:only-child {
+  width: 100%;
+}
+.probe-rack-peaks[data-tied] .probe-rack-peak {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.probe-rack-inlet button.probe-rack-peak-preview {
+  display: grid;
+  justify-content: start;
+  white-space: nowrap;
 }
 .probe-inputs {
   grid-column: 1 / -1;

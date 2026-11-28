@@ -98,19 +98,36 @@ test("探头按登记柜排列出各柜制冷服务设备，在回看时刻重�
       rows.map((r) => r.rack.id),
       round.row.rackIds,
     );
-    for (const { rack, device, maximum } of rows) {
-      assert.equal(device?.rackId, rack.id);
-      assert.equal(at40.get(device!.id)?.temperature, maximum);
+    for (const { rack, peaks, maximum } of rows) {
+      assert.ok(peaks.length > 0);
+      assert.ok(
+        peaks.every(
+          ({ id }) => coolingProbeForDevice(id)?.device.rackId === rack.id,
+        ),
+      );
+      assert.ok(peaks.every(({ id }) => at40.get(id)?.temperature === maximum));
     }
   }
   const storage = coolingRackPeaks(b, at40).at(-1)!;
   assert.deepEqual(
-    [storage.device?.id, storage.coverage, storage.count],
+    [storage.peaks[0]?.id, storage.coverage, storage.count],
     ["sto-04", 11, 12],
   );
-  assert.equal(coolingRackPeaks(b, at100).at(-1)?.device?.id, "sw-15");
-  assert.equal(coolingRackPeaks(a, at40)[1].device?.id, "srv-13");
-  assert.equal(coolingRackPeaks(a, at100)[1].device?.id, "srv-14");
+  assert.equal(coolingRackPeaks(b, at100).at(-1)?.peaks[0]?.id, "sw-15");
+  assert.equal(coolingRackPeaks(a, at40)[1].peaks[0]?.id, "srv-13");
+  assert.equal(coolingRackPeaks(a, at100)[1].peaks[0]?.id, "srv-14");
+});
+
+test("探头 A 的 A02 机柜第 25 秒保留两台并列最高设备", () => {
+  const a02 = coolingRackPeaks(
+    environmentRounds[0],
+    spatialSnapshot(25).readings,
+  )[1];
+  assert.equal(a02.maximum, 28.4);
+  assert.deepEqual(
+    a02.peaks.map(({ id }) => id),
+    ["srv-13", "srv-14"],
+  );
 });
 
 test("无有效进风时保留配置分母，同柜有效零值可定位，其他柜的高值不参与", () => {
@@ -121,8 +138,8 @@ test("无有效进风时保留配置分母，同柜有效零值可定位，其�
       readings.delete(id);
   const empty = coolingRackPeaks(row, readings)[3];
   assert.deepEqual(
-    [empty.maximum, empty.coverage, empty.count, empty.device],
-    [null, 0, 12, undefined],
+    [empty.maximum, empty.coverage, empty.count, empty.peaks],
+    [null, 0, 12, []],
   );
   const original = spatialSnapshot(40).readings.get("sto-04")!;
   readings.set(original.id, { ...original, temperature: 0 });
@@ -134,7 +151,7 @@ test("无有效进风时保留配置分母，同柜有效零值可定位，其�
   });
   const only = coolingRackPeaks(row, readings)[3];
   assert.deepEqual(
-    [only.maximum, only.coverage, only.device?.id],
+    [only.maximum, only.coverage, only.peaks[0]?.id],
     [0, 1, "sto-04"],
   );
 });
@@ -145,7 +162,7 @@ test("同排八柜各自列全制冷服务输入，已计入首行与柜内最�
     for (const {
       rack,
       inputs,
-      device,
+      peaks,
       coverage,
       count,
       maximum,
@@ -157,7 +174,7 @@ test("同排八柜各自列全制冷服务输入，已计入首行与柜内最�
       assert.equal(inputs.length, count);
       assert.equal(inputs.filter((row) => row.included).length, coverage);
       assert.equal(inputs[0].value, maximum);
-      assert.equal(inputs[0].id, device?.id);
+      assert.equal(inputs[0].id, peaks[0]?.id);
     }
   }
 });

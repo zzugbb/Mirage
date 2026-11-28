@@ -66,7 +66,12 @@ test("关联进风只取有效有限设备值，保持去重、有效零值和�
   assert.equal(range.count, 84);
   assert.equal(range.coverage, valid.length);
   assert.equal(range.maximum, Math.max(...valid.map((r) => r.temperature!)));
-  assert.equal(range.maximum, readings.get(range.hottestId!)!.temperature);
+  assert.ok(range.hottestIds.length > 0);
+  assert.ok(
+    range.hottestIds.every(
+      (id) => readings.get(id)!.temperature === range.maximum,
+    ),
+  );
   assert.equal(range.quality.stale, 1);
   assert.equal(range.quality.missing, 1);
   assert.equal(range.quality.offline, 1);
@@ -86,6 +91,15 @@ test("关联进风只取有效有限设备值，保持去重、有效零值和�
     false,
     "不把关联汇总写入设施测点或房间计量",
   );
+});
+
+test("制冷单元同时保留第 58 秒并列最高的两台设备", () => {
+  const ids = coolingDeviceIds(coolingSource.id);
+  const before = coolingSummary(ids, spatialSnapshot(57).readings);
+  const tied = coolingSummary(ids, spatialSnapshot(58).readings);
+  assert.equal(before.maximum, tied.maximum);
+  assert.deepEqual(before.hottestIds, ["srv-27"]);
+  assert.deepEqual(tied.hottestIds, ["srv-07", "srv-27"]);
 });
 
 test("冷却输入与最高进风共用快照，恢复输入后温度仍滞后，不生成设施功耗或告警", () => {

@@ -2293,6 +2293,7 @@ export function Workspace() {
   const [probeRackDevice, setProbeRackDevice] = useState<{
     id: string;
     fromHeight: boolean;
+    preview?: boolean;
   } | null>(null);
   const [probeInputCheck, setProbeInputCheck] =
     useState<ProbeInputCheck | null>(null);
@@ -5882,7 +5883,13 @@ export function Workspace() {
           }
           check={probeInputCheck}
           restore={probeInputRestore}
+          restorePreview={!!probeRackDevice?.preview}
           onCheck={setProbeInputCheck}
+          onPreview={(id) => {
+            setProbeInputCheck(null);
+            setProbeRackDevice({ id, fromHeight: false, preview: true });
+            pick(id);
+          }}
           onLocate={(id, fromInputs) =>
             locateProbeDevice(id, fromInputs ? "inputs" : "peak")
           }
@@ -5906,7 +5913,7 @@ export function Workspace() {
         />
       </>
     ) : rackProbe &&
-      (state.level === "rack" || state.level === "device") &&
+      (state.level !== "room" || probeRackDevice?.preview) &&
       selected === rackProbe.device.id ? (
       <CoolingProbeCheck
         context={rackProbe}
@@ -5920,6 +5927,11 @@ export function Workspace() {
         }}
         actionLabel={"返回" + rackProbe.probe.name}
         onLocate={() => {
+          if (state.level === "room" && probeRackDevice?.preview) {
+            probeInputRestore.current = selected;
+            selectObject(rackProbe.probe.id);
+            return;
+          }
           control({ type: "analysis", value: false });
           if (probeInputCheck) {
             setProbeInputCheck({
@@ -11292,11 +11304,19 @@ export function Workspace() {
                       </div>
                     </div>
                     <div className="cooling-response-summary">
-                      {coolingRange.hottestId && (
-                        <button onClick={() => pick(coolingRange.hottestId!)}>
-                          预览最高进风设备{" "}
-                          {coolingRange.hottestId.toUpperCase()} ↗
-                        </button>
+                      {coolingRange.hottestIds.length > 0 && (
+                        <div className="cooling-peak-actions">
+                          {coolingRange.hottestIds.length > 1 && (
+                            <small>
+                              并列最高 · {coolingRange.hottestIds.length} 台
+                            </small>
+                          )}
+                          {coolingRange.hottestIds.map((id) => (
+                            <button key={id} onClick={() => pick(id)}>
+                              预览最高进风设备 {deviceById(id)!.name} ↗
+                            </button>
+                          ))}
+                        </div>
                       )}
                       <p>
                         关联设备 {coolingRange.alarmIds.length} 台当前告警 ·

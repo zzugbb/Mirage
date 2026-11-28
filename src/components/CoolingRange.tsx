@@ -98,7 +98,8 @@ export function CoolingRange({
     setRowMissing(false);
     onChange({ ...value, selectedDeviceId: undefined, query, filter });
   };
-  const filtered = !!value.query.trim() || value.filter !== "all";
+  const hasFilter = value.filter !== "all";
+  const filtered = !!value.query.trim() || hasFilter;
   const matchingRacks = rows.filter((row) => row.matching.length);
   const singleRack = matchingRacks.length === 1 ? matchingRacks[0].rack : null;
   const matching = rows.reduce((n, row) => n + row.matching.length, 0);
@@ -153,6 +154,18 @@ export function CoolingRange({
             </button>
           )}
         </p>
+      )}
+      {filtered && !matching && (
+        <button
+          className="cooling-range-reset"
+          ref={watchResult}
+          onClick={() => {
+            search.current?.focus();
+            changeQuery(hasFilter ? value.query : "", "all");
+          }}
+        >
+          {hasFilter ? "显示全部关联设备" : "清除查找"}
+        </button>
       )}
       {rowMissing && (
         <p role="status">原设备在当前时刻已移出筛选范围，已返回原机柜。</p>
@@ -272,19 +285,6 @@ export function CoolingRange({
           </section>
         ))}
       </div>
-      {!matching && (
-        <p>
-          <button
-            ref={watchResult}
-            onClick={() => {
-              search.current?.focus();
-              changeQuery("", "all");
-            }}
-          >
-            清除查找与筛选
-          </button>
-        </p>
-      )}
     </section>
   );
 }

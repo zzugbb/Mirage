@@ -74,14 +74,16 @@ export function coolingRackPeaks(
       "temperature",
       readings,
     );
-    const peak = inputs[0];
+    const maximum = inputs[0]?.value ?? null;
     return {
       rack,
       inputs,
       coverage: inputs.filter((input) => input.included).length,
       count: inputs.length,
-      device: peak?.included ? deviceById(peak.id) : undefined,
-      maximum: peak?.value ?? null,
+      peaks: inputs.filter(
+        (input) => input.included && input.value === maximum,
+      ),
+      maximum,
     };
   });
 }
