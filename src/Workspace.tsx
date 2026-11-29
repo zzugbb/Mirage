@@ -297,6 +297,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -1035,7 +1036,8 @@ export function Workspace() {
           navigation
             ?.querySelector<HTMLElement>(".study-panel-heading h2")
             ?.focus({ preventScroll: true });
-        else navigation?.querySelector("input")?.focus();
+        else if (!navigation?.contains(document.activeElement))
+          navigation?.querySelector("input")?.focus();
       }
       skipNavigationSearch.current = false;
     } else {
@@ -1507,6 +1509,7 @@ export function Workspace() {
         filter: AlarmSeverity;
         scroll: number;
         inspector: boolean;
+        sceneNav?: boolean;
         retainedAt?: string;
       })
     | null
@@ -1592,6 +1595,7 @@ export function Workspace() {
     scroll: number;
     id: string;
     inspector: boolean;
+    sceneNav?: boolean;
     query: string;
     filter: ResourceFilter;
     onlyAlarms: boolean;
@@ -1651,11 +1655,13 @@ export function Workspace() {
     scroll: number;
     id: string;
     inspector: boolean;
+    sceneNav?: boolean;
   } | null>(null);
-  const beginInletInspection = (id: string) => {
-    if (inletInspection?.id === id) return;
+  const beginInletInspection = (id: string, sceneNav?: boolean) => {
+    if (inletInspection?.id === id && sceneNav === undefined) return;
     setInletInspection({
       id,
+      sceneNav,
       inspector,
       camera: captureTaskView.current?.("room") ?? null,
       query: inletQuery,
@@ -3420,11 +3426,13 @@ export function Workspace() {
   const overviewListRows =
     roomResourceList || (roomSearchReturning && layer === "overview");
   const roomResourceScroll = useRef(0);
+  const airflowListScroll = useRef(0);
   const roomLayoutDevices =
     browsingRoom && rackView === "layout" && layoutScope === "equipment";
   const roomDevice =
     roomResourceList || roomLayoutDevices ? deviceById(selected) : undefined;
   const [roomSearchOrigin, setRoomSearchOrigin] = useState<{
+    view: "list" | "airflow";
     id: string;
     rackId: string;
     layer: typeof layer;
@@ -3432,6 +3440,7 @@ export function Workspace() {
     filter: ResourceFilter;
     metric: typeof metric;
     inspector: boolean;
+    sceneNav?: boolean;
     scroll: number;
     camera?: TaskViewMemory | null;
   } | null>(null);
@@ -3522,7 +3531,6 @@ export function Workspace() {
       (state.level === "room" && layer !== origin.layer) ||
       tour.mode !== "manual" ||
       activeNetworkLink ||
-      (rackView !== "list" && rackView !== "installation") ||
       origin.rackId !== rackForDevice(state.deviceId).id
     ) {
       setRoomSearchOrigin(null);
@@ -3537,19 +3545,14 @@ export function Workspace() {
     setMetric(origin.metric);
     control({ type: "pick", id: origin.id });
     control({ type: "analysis", value: false });
-    setRackView("list");
-    skipNavigationSearch.current = !nav;
-    setNav(true);
-    setInspector(
-      origin.inspector && !matchMedia("(max-width: 1099px)").matches,
-    );
+    setRackView(origin.view);
+    restoreListPanels(origin.inspector, origin.sceneNav);
     roomSearchFocus.current = origin;
   }, [
     roomSearchOrigin,
     state.level,
     state.deviceId,
     layer,
-    rackView,
     tour.mode,
     activeNetworkLink,
     review.pendingId,
@@ -3565,10 +3568,14 @@ export function Workspace() {
     )
       return;
     const row = navigationRef.current?.querySelector<HTMLButtonElement>(
-      ".study-resource.selected .study-resource-text",
+      navigationView === "airflow"
+        ? `[data-airflow-device="${origin.id}"]`
+        : ".study-resource.selected .study-resource-text",
     );
     if (row?.getClientRects().length) {
-      const list = row.closest<HTMLElement>(".study-resource-list");
+      const list = row.closest<HTMLElement>(
+        ".study-resource-list, .airflow-rack-list",
+      );
       if (list) {
         list.scrollTop = origin.scroll;
         const bounds = list.getBoundingClientRect();
@@ -3582,7 +3589,16 @@ export function Workspace() {
       resourceSearch.current?.focus({ preventScroll: true });
       roomSearchFocus.current = null;
     }
-  }, [selected, nav, ready, query, filter, layoutRestore, roomSearchReturning]);
+  }, [
+    selected,
+    nav,
+    ready,
+    query,
+    filter,
+    layoutRestore,
+    roomSearchReturning,
+    navigationView,
+  ]);
   const compactServer =
     state.level === "device" &&
     modelForDevice(state.deviceId).id === "server-1u";
@@ -3714,16 +3730,36 @@ export function Workspace() {
     );
   };
 
+  const restoreListPanels = (showInspector: boolean, showNav = true) => {
+    skipNavigationSearch.current = showNav && !nav;
+    setNav(showNav);
+    setInspector(
+      showInspector && !(showNav && matchMedia("(max-width: 1099px)").matches),
+    );
+    if (!showNav)
+      stageRef.current
+        ?.querySelector<HTMLButtonElement>(".review-scene-tools > button")
+        ?.focus({ preventScroll: true });
+  };
   const rememberRoomSearch = useCallback(
     (id: string) => {
       const device = deviceById(id);
       const rackId = device?.rackId ?? rackById(id)?.id;
-      if (!roomListOpen || !rackId || !rows.some((row) => row.id === id))
+      const airflowRow =
+        state.level === "room" &&
+        navigationView === "airflow" &&
+        airflowRacks.some(({ device }) => device?.id === id);
+      if (
+        !rackId ||
+        !(airflowRow || (roomListOpen && rows.some((row) => row.id === id)))
+      )
         return;
       const list = navigationRef.current?.querySelector<HTMLElement>(
-        ".study-resource-list",
+        airflowRow ? ".airflow-rack-list" : ".study-resource-list",
       );
       setRoomSearchOrigin({
+        view: airflowRow ? "airflow" : "list",
+        sceneNav: airflowRow ? nav : undefined,
         id,
         rackId,
         layer,
@@ -3734,11 +3770,22 @@ export function Workspace() {
         camera: captureTaskView.current?.("room") ?? null,
         scroll: list?.clientHeight
           ? list.scrollTop
-          : roomResourceScroll.current,
+          : (airflowRow ? airflowListScroll : roomResourceScroll).current,
       });
       if (layer === "overview" && device) setRackView("installation");
     },
-    [roomListOpen, layer, query, filter, metric, rows, inspector],
+    [
+      roomListOpen,
+      state.level,
+      navigationView,
+      layer,
+      query,
+      filter,
+      metric,
+      rows,
+      inspector,
+      nav,
+    ],
   );
   const returnRackDevice = useCallback(() => {
     const origin = rackDeviceVisit;
@@ -3768,7 +3815,6 @@ export function Workspace() {
     setRoomSearchOrigin(null);
     roomSearchFocus.current = origin;
     inspectionFocus.current = null;
-    skipNavigationSearch.current = !nav;
     setRoomSearchReturn({
       camera: origin.camera ? { ...origin.camera, direct: true } : null,
     });
@@ -3776,11 +3822,8 @@ export function Workspace() {
     setFilter(origin.filter);
     setOnlyAlarms(false);
     setMetric(origin.metric);
-    setRackView("list");
-    setNav(true);
-    setInspector(
-      origin.inspector && !matchMedia("(max-width: 1099px)").matches,
-    );
+    setRackView(origin.view);
+    restoreListPanels(origin.inspector, origin.sceneNav);
     control({ type: "analysis", value: false });
     control({ type: "layer", layer: origin.layer });
     control({ type: "return-room-list", id: origin.id, level: "room" });
@@ -4334,12 +4377,13 @@ export function Workspace() {
     id: string,
     action: "preview" | "installation" | "internal" | "analysis" | "inlet",
     previous?: AlarmVisit,
+    sceneNav?: boolean,
   ) => {
     const reading = spatial.readings.get(id);
-    if (action !== "preview" && !ready) return;
-    if (alarmVisit?.id !== id) {
+    if (action !== "preview" && !ready && sceneNav === undefined) return;
+    if (alarmVisit?.id !== id || sceneNav !== undefined) {
       const origin =
-        previous ??
+        (alarmVisit?.id === id ? alarmVisit : previous) ??
         (reading?.alarm && reading.quality === "valid"
           ? {
               id,
@@ -4351,6 +4395,7 @@ export function Workspace() {
       if (!origin) return;
       setAlarmVisit({
         ...origin,
+        sceneNav,
         camera: captureTaskView.current?.("room") ?? null,
         query: alarmQuery,
         filter: alarmSeverity,
@@ -4401,7 +4446,8 @@ export function Workspace() {
       setFilter("all");
       setRackView("installation");
       if (!reading?.alarm) setOnlyAlarms(false);
-      if (action === "installation") focus(id, { installation: true });
+      if (action === "installation")
+        focus(id, { installation: true, showDetails: sceneNav === undefined });
       else openDeviceInspection(id);
     }
   };
@@ -4442,9 +4488,7 @@ export function Workspace() {
     setQuery(visit.query);
     setFilter(visit.filter);
     setOnlyAlarms(visit.onlyAlarms);
-    skipNavigationSearch.current = !nav;
-    setNav(true);
-    setInspector(visit.inspector && !matchMedia("(max-width: 1099px)").matches);
+    restoreListPanels(visit.inspector, visit.sceneNav);
     setPowerRestore((value) => value + 1);
   };
   const clearPowerOverviewInspection = () => {
@@ -4456,10 +4500,11 @@ export function Workspace() {
     id: string,
     action: "installation" | "internal" | "analysis" | "details" | "feeder",
     feederLinkId?: string,
+    sceneNav?: boolean,
   ) => {
-    if (!ready) return;
+    if (!ready && sceneNav === undefined) return;
     setPowerOverviewVisit(
-      !feederLinkId && powerOverviewVisit?.id === id
+      sceneNav === undefined && !feederLinkId && powerOverviewVisit?.id === id
         ? powerOverviewVisit
         : {
             camera: captureTaskView.current?.("room") ?? null,
@@ -4472,6 +4517,7 @@ export function Workspace() {
                   scroll: feederScroll.current,
                 }
               : undefined,
+            sceneNav,
             listQuery: powerQuery,
             listFilter: powerFilter,
             scope: powerScope,
@@ -4502,7 +4548,11 @@ export function Workspace() {
       setOnlyAlarms(false);
       if (action === "installation") {
         if (rackById(id)) pick(id, true);
-        else focus(id, { installation: true });
+        else
+          focus(id, {
+            installation: true,
+            showDetails: sceneNav === undefined,
+          });
       } else openDeviceInspection(id);
     }
   };
@@ -5470,7 +5520,6 @@ export function Workspace() {
     return () => cancelAnimationFrame(frame);
   }, [spaceRestore]);
   const returnInletOverview = () => {
-    skipNavigationSearch.current = !nav;
     const fromInspection = state.level !== "room";
     if (inletInspection || fromInspection) {
       const camera = inletInspection?.camera ?? null;
@@ -5489,17 +5538,16 @@ export function Workspace() {
     setInletRestoreRevision((value) => value + 1);
     setRackView("inlet");
     setSliceControls(inletPair?.slice ?? inletSlice.current);
-    const id = inletPair?.firstId ?? inletInspection?.id ?? inletSelection;
+    const id =
+      inletInspection?.sceneNav !== undefined
+        ? inletInspection.id
+        : (inletPair?.firstId ?? inletInspection?.id ?? inletSelection);
     control({ type: "room-inlet", id });
     setInletSelection(id);
     setInletRack(deviceById(id)?.rackId ?? id);
     setInletPair(null);
     control({ type: "analysis", value: false });
-    setInspector(
-      !!inletInspection?.inspector &&
-        !matchMedia("(max-width: 1099px)").matches,
-    );
-    setNav(true);
+    restoreListPanels(!!inletInspection?.inspector, inletInspection?.sceneNav);
   };
   useEffect(() => {
     if (
@@ -5535,6 +5583,39 @@ export function Workspace() {
     }, 1000);
     return () => clearInterval(timer);
   }, [state.playing, dispatch]);
+  // 场景聚焦与标签双击都可能从机房进入安装位，沿用出发名单的排查记录。
+  const openSceneListDevice = (id: string) => {
+    if (returningToRoomList || state.level !== "room" || !deviceById(id))
+      return false;
+    switch (navigationView) {
+      case "alarms": {
+        const previous = alarmReturned?.id === id ? alarmReturned : undefined;
+        if (
+          !spatial.readings.get(id)?.alarm &&
+          alarmVisit?.id !== id &&
+          !previous
+        )
+          return false;
+        beginAlarmInspection(id, "installation", previous, nav);
+        return true;
+      }
+      case "power":
+        inspectPowerOverview(id, "installation", undefined, nav);
+        return true;
+      case "inlet":
+        beginInletInspection(id, nav);
+        setInletSelection(id);
+        inletSlice.current = sliceControls;
+        focus(id, { installation: true, showDetails: false });
+        return true;
+      default:
+        return false;
+    }
+  };
+  const focusSceneSelection = () => {
+    if (!openSceneListDevice(selected)) focus(selected, { showDetails: false });
+  };
+  const focusFromKeyboard = useEffectEvent(focusSceneSelection);
   useEffect(() => {
     document.title = "Mirage · 浮城 — 三维工作区";
     const key = (event: KeyboardEvent) => {
@@ -5595,13 +5676,12 @@ export function Workspace() {
       )
         return;
       if (!returningToRoomList && event.key.toLowerCase() === "f") {
-        control({ type: "focus-resource", id: selected });
+        focusFromKeyboard();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [
-    selected,
     review.analysis,
     nav,
     inspector,
@@ -6350,7 +6430,8 @@ export function Workspace() {
       }
     />
   );
-  const taskReturns: StudyReturn[] = [];
+  type RoomPathReturn = StudyReturn & { roomPath?: boolean };
+  const taskReturns: RoomPathReturn[] = [];
   // 先放当前检视的返回，再列出此任务的上游入口。
   if (airflowOrigin && state.level === "room" && layer === "airflow") {
     const { outlet, pose } = airflowOrigin;
@@ -6539,6 +6620,7 @@ export function Workspace() {
   }
   if (powerOverviewVisit) {
     taskReturns.push({
+      roomPath: powerOverviewVisit.sceneNav !== undefined,
       group: "功耗对照往返",
       label: powerOverviewVisit.feeder
         ? `← 返回配电出线 ${pduById(powerLinkById(powerOverviewVisit.feeder.linkId)!.pduId)!.sourcePort}`
@@ -6578,6 +6660,8 @@ export function Workspace() {
     (inletSession && state.level !== "room")
   ) {
     taskReturns.push({
+      roomPath:
+        inletInspection?.sceneNav !== undefined && !activeInletAirflowVisit,
       group: "进风对照往返",
       label: activeInletAirflowVisit?.evidence
         ? "← 返回切片估计依据"
@@ -6640,6 +6724,7 @@ export function Workspace() {
   }
   if (activeAlarmVisit) {
     taskReturns.push({
+      roomPath: activeAlarmVisit.sceneNav !== undefined,
       group: "告警排查往返",
       label: `← 返回告警列表 · ${deviceById(activeAlarmVisit.id)?.name}`,
       disabled: !ready,
@@ -6649,7 +6734,6 @@ export function Workspace() {
         const origin = activeAlarmVisit;
         clearInletInspection();
         inspectionFocus.current = null;
-        skipNavigationSearch.current = !nav;
         setAlarmReturn({
           camera: origin.camera ? { ...origin.camera, direct: true } : null,
         });
@@ -6659,10 +6743,7 @@ export function Workspace() {
         setMetric("temperature");
         setRackView("list");
         setOnlyAlarms(true);
-        setNav(true);
-        setInspector(
-          origin.inspector && !matchMedia("(max-width: 1099px)").matches,
-        );
+        restoreListPanels(origin.inspector, origin.sceneNav);
         setAlarmQuery(origin.query);
         setAlarmSeverity(origin.filter);
         alarmScroll.current = origin.scroll;
@@ -6699,11 +6780,12 @@ export function Workspace() {
       },
     });
   }
-  const roomListReturn: StudyReturn | null =
+  const roomListReturn: RoomPathReturn | null =
     state.level !== "room" && roomSearchOrigin
       ? {
+          roomPath: true,
           group: "机房名单往返",
-          label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.id)?.name ?? rackById(roomSearchOrigin.rackId)!.name}`,
+          label: `← 返回${roomSearchOrigin.view === "airflow" ? "气流路径" : "机房名单"} · ${deviceById(roomSearchOrigin.id)?.name ?? rackById(roomSearchOrigin.rackId)!.name}`,
           disabled: !!review.pendingId || !!review.pendingEndpoint,
           escapeReturns: true,
           onReturn: returnRoomSearch,
@@ -6723,6 +6805,10 @@ export function Workspace() {
     });
   }
   if (roomListReturn && fromRackRow) taskReturns.push(roomListReturn);
+  const roomPathReturn =
+    state.level !== "room"
+      ? taskReturns.find((action) => action.roomPath)
+      : undefined;
   const chooseResourcePresentation = (view: ResourceView) => {
     takeover();
     if (state.level === "room" && view !== "list")
@@ -6919,16 +7005,15 @@ export function Workspace() {
                       i === scenePath.length - 1 ? "location" : undefined
                     }
                     ref={item === campusRoomId ? roomPathButton : undefined}
-                    disabled={returningToRoomList}
+                    disabled={
+                      returningToRoomList ||
+                      (item === campusRoomId && roomPathReturn?.disabled)
+                    }
                     onClick={() => {
                       if (item === campusRoomId && cancelCampusNavigation())
                         return;
-                      if (
-                        item === campusRoomId &&
-                        state.level !== "room" &&
-                        roomSearchOrigin
-                      ) {
-                        returnRoomSearch();
+                      if (item === campusRoomId && roomPathReturn) {
+                        roomPathReturn.onReturn();
                         return;
                       }
                       selectObject(item, true);
@@ -7232,11 +7317,15 @@ export function Workspace() {
             <section
               className="airflow-rack-list"
               aria-label="按机柜选择代表气流路径"
+              onScroll={(event) => {
+                if (event.currentTarget.clientHeight)
+                  airflowListScroll.current = event.currentTarget.scrollTop;
+              }}
             >
               <button
                 className="cooling-range-entry"
                 data-range-open={showingCoolingRange}
-                disabled={!ready}
+                disabled={!ready || roomSearchReturning}
                 onClick={() => {
                   coolingSearchFocus.current = true;
                   setCoolingVisit(null);
@@ -7254,7 +7343,12 @@ export function Workspace() {
                   device && (
                     <button
                       key={rack.id}
-                      aria-pressed={airflowDevice === device.id}
+                      data-airflow-device={device.id}
+                      aria-pressed={
+                        (roomSearchReturning ? selected : airflowDevice) ===
+                        device.id
+                      }
+                      aria-disabled={roomSearchReturning || undefined}
                       onClick={() => selectObject(device.id)}
                     >
                       <strong>{rack.name}</strong>
@@ -8456,6 +8550,7 @@ export function Workspace() {
               changeNetworkTrace(null);
             }}
             onSelect={(id, enter) => {
+              if (enter && openSceneListDevice(id)) return;
               if (
                 enter &&
                 roomLayoutDevices &&
@@ -8473,7 +8568,7 @@ export function Workspace() {
                 control({ type: "analysis", value: review.analysis });
               };
             }}
-            onFocus={() => focus(selected, { showDetails: false })}
+            onFocus={focusSceneSelection}
             onPhase={setPhase}
             onFeedback={setFeedback}
             shotRevision={revision}
