@@ -3752,10 +3752,10 @@ export function Workspace() {
         state.level === "room" &&
         navigationView === "airflow" &&
         airflowRacks.some(({ device }) => device?.id === id);
-      // 改查其他设备后，场景仍可进入之前选中的设备。
+      // 改查后仍可从场景进入已选中的机柜或设备。
       const fromList =
         roomListOpen &&
-        ((resourcesFiltered && device && id === selected) ||
+        ((resourcesFiltered && id === selected) ||
           rows.some((row) => row.id === id));
       if (!rackId || !(airflowRow || fromList)) return;
       const list = navigationRef.current?.querySelector<HTMLElement>(
