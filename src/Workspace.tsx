@@ -457,6 +457,8 @@ import { budgetPercent, budgetRatio, budgetStateText } from "./power-budget";
 import { workspaceColors } from "./workspace-colors";
 import "./workspace-ui.css";
 
+const rackDeviceScrollSelector =
+  ".rack-installation-scroll, .study-resource-list";
 const airflowRacks = racks.map((rack) => ({
   rack,
   device: representativeAirflowDevice(rack.id),
@@ -1909,6 +1911,8 @@ export function Workspace() {
   const [resourceFilter, setFilter] = useState<ResourceFilter>("all");
   const filter = state.level === "device" ? "all" : resourceFilter;
   const [onlyAlarms, setOnlyAlarms] = useState(false);
+  const rackResourcesFiltered =
+    !!query.trim() || filter !== "all" || onlyAlarms;
   const alarmResultRef =
     state.level === "rack" && onlyAlarms ? watchResourceResult : undefined;
   const roomAlarms = listLevel === "room" && layer === "alarms";
@@ -3442,7 +3446,25 @@ export function Workspace() {
           spatial.readings,
           onlyAlarms,
         );
+  const rackScrollPositions = useRef(new WeakMap<HTMLElement, number>());
+  useLayoutEffect(() => {
+    if (!nav || listLevel !== "rack") return;
+    const list = navigationRef.current?.querySelector<HTMLElement>(
+      rackDeviceScrollSelector,
+    );
+    if (!list) return;
+    // 收起侧栏后浏览器读取的 scrollTop 为零，保留它可见时的最后位置。
+    const remember = () => {
+      if (list.clientHeight)
+        rackScrollPositions.current.set(list, list.scrollTop);
+    };
+    remember();
+    list.addEventListener("scroll", remember);
+    return () => list.removeEventListener("scroll", remember);
+  }, [nav, listLevel, state.deviceId, navigationView]);
+
   const [rackDeviceVisit, setRackDeviceVisit] = useState<{
+    view: "installation" | "list";
     id: string;
     camera: TaskViewMemory | null;
     query: string;
@@ -3464,14 +3486,16 @@ export function Workspace() {
       rackDeviceFocus.current !== rackDeviceVisit.id
     )
       return;
-    const row = navigationRef.current?.querySelector<HTMLButtonElement>(
-      `.rack-installation [data-device="${rackDeviceVisit.id}"]`,
+    const list = navigationRef.current?.querySelector<HTMLElement>(
+      rackDeviceScrollSelector,
     );
-    const list = row?.closest<HTMLElement>(".rack-installation-scroll");
-    if (!row || !list) return;
+    if (!list) return;
+    const row = list.querySelector<HTMLButtonElement>(
+      `button[data-device="${rackDeviceVisit.id}"]`,
+    );
     rackDeviceFocus.current = null;
     list.scrollTop = rackDeviceVisit.scroll;
-    row.focus({ preventScroll: true });
+    (row ?? resourceSearch.current)?.focus({ preventScroll: true });
   }, [rackDeviceVisit, nav, state.level, selected]);
   useEffect(() => {
     if (
@@ -3701,7 +3725,7 @@ export function Workspace() {
     if (!origin || origin.returning) return;
     rackDeviceFocus.current = origin.id;
     setRackDeviceVisit({ ...origin, returning: true });
-    setRackView("installation");
+    setRackView(origin.view);
     setQuery(origin.query);
     setFilter(origin.filter);
     setOnlyAlarms(origin.onlyAlarms);
@@ -3751,23 +3775,27 @@ export function Workspace() {
       if (
         enter &&
         state.level === "rack" &&
-        navigationView === "installation" &&
-        !roomSearchOrigin.current &&
-        deviceById(id)?.rackId === rackForDevice(state.deviceId).id &&
-        nav
+        (navigationView === "list" ||
+          (navigationView === "installation" &&
+            (!roomSearchOrigin.current || rackResourcesFiltered))) &&
+        deviceById(id)?.rackId === rackForDevice(state.deviceId).id
       ) {
         const row = navigationRef.current?.querySelector<HTMLButtonElement>(
-          `.rack-installation button[data-device="${id}"]`,
+          `button[data-device="${id}"]`,
         );
-        const list = row?.closest<HTMLElement>(".rack-installation-scroll");
-        if (list)
+        const list = row?.closest<HTMLElement>(rackDeviceScrollSelector);
+        const scroll =
+          list &&
+          (nav ? list.scrollTop : rackScrollPositions.current.get(list));
+        if (scroll != null)
           setRackDeviceVisit({
+            view: navigationView,
             id,
             camera: captureTaskView.current?.("rack") ?? null,
             query,
             filter,
             onlyAlarms,
-            scroll: list.scrollTop,
+            scroll,
             inspector,
             doorOpen: state.doorOpen,
             rearDoorOpen: state.rearDoorOpen,
@@ -3824,6 +3852,7 @@ export function Workspace() {
       query,
       filter,
       onlyAlarms,
+      rackResourcesFiltered,
       rackDeviceVisit,
       returnRackDevice,
       inletView,
@@ -6650,8 +6679,8 @@ export function Workspace() {
   }
   if (state.level === "device" && rackDeviceVisit?.id === state.deviceId) {
     taskReturns.push({
-      group: "安装图往返",
-      label: `← 返回安装图 · ${deviceById(rackDeviceVisit.id)!.name}`,
+      group: rackDeviceVisit.view === "list" ? "柜内列表往返" : "安装图往返",
+      label: `← 返回${rackDeviceVisit.view === "list" ? "柜内列表" : "安装图"} · ${deviceById(rackDeviceVisit.id)!.name}`,
       disabled: rackDeviceVisit.returning,
       escapeReturns: true,
       onReturn: returnRackDevice,
@@ -7013,6 +7042,23 @@ export function Workspace() {
           className="study-navigation"
           hidden={!nav}
           aria-label="资源导航"
+          onKeyDown={(event) => {
+            if (
+              listLevel === "rack" &&
+              event.target instanceof HTMLButtonElement &&
+              event.target.dataset.device === selected &&
+              event.key === "Enter" &&
+              !event.nativeEvent.isComposing &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey
+            ) {
+              event.preventDefault();
+              if (!event.repeat && (ready || openMountedDeviceReady))
+                selectObject(selected, true);
+            }
+          }}
           onPointerDownCapture={takeover}
           onKeyDownCapture={takeover}
           onFocusCapture={(event) => {
@@ -7662,7 +7708,7 @@ export function Workspace() {
               readings={spatial.readings}
               rows={rows}
               units={unitQuery}
-              filtered={!!query.trim() || filter !== "all" || onlyAlarms}
+              filtered={rackResourcesFiltered}
               ready={ready}
               visible={nav}
               onPick={selectObject}
@@ -7818,6 +7864,10 @@ export function Workspace() {
                                 "not-applicable"
                               ? "结构布置"
                               : "未接入数据";
+                      const rackDeviceRow =
+                        listLevel === "rack" &&
+                        deviceById(row.id)?.rackId ===
+                          rackForDevice(state.deviceId).id;
                       const roomDeviceRow =
                         (roomResourceList || roomSearchReturning) &&
                         !!deviceById(row.id);
@@ -7842,6 +7892,12 @@ export function Workspace() {
                           <button
                             ref={alarmResultRef}
                             className="study-resource-text"
+                            data-device={rackDeviceRow ? row.id : undefined}
+                            aria-description={
+                              rackDeviceRow && selected === row.id
+                                ? "按 Enter 查看设备"
+                                : undefined
+                            }
                             aria-disabled={roomSearchReturning || undefined}
                             aria-pressed={selected === row.id}
                             title={[

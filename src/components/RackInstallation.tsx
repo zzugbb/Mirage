@@ -1,5 +1,11 @@
 import { metricAttentionColor } from "../status";
-import { useEffect, useMemo, useRef, type RefCallback } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefCallback,
+} from "react";
 import type { AppState } from "../domain";
 import { deviceById, rackForDevice } from "../installation";
 import { categoryNames, modelForDevice, unitLabel } from "../catalog";
@@ -62,7 +68,7 @@ export function RackInstallation({
   const selection = selectedDevice ?? selectedPdu;
   const scrollRef = useRef<HTMLDivElement>(null);
   // 只移动导航自己的滚动区；不滚动页面，也不更改三维镜头。
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!visible) return;
     const host = scrollRef.current;
     const item =
@@ -253,6 +259,9 @@ export function RackInstallation({
                 data-match="true"
                 aria-label={`${description}${metric ? `，${metric.text}` : ""}`}
                 aria-pressed={selected === segment.id}
+                aria-description={
+                  selected === segment.id ? "按 Enter 查看设备" : undefined
+                }
                 title={`${description}${metric ? ` · ${metric.detail}` : ""}`}
                 onClick={() => onPick(segment.id)}
               >
