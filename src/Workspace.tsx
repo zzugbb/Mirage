@@ -116,7 +116,10 @@ import {
   type FeederReference,
   type FeederSelection,
 } from "./power-feeders";
-import { PowerOverview } from "./components/PowerOverview";
+import {
+  PowerOverview,
+  type PowerOverviewRestore,
+} from "./components/PowerOverview";
 import {
   powerOverviewIncludes,
   type PowerOverviewFilter,
@@ -142,9 +145,18 @@ import { smokeMountInspection } from "./smoke-mount";
 import { EnvironmentRoundDetails } from "./components/EnvironmentRoundDetails";
 import { environmentRoundFor } from "./environment-rounds";
 import { FixtureRoster } from "./components/FixtureRoster";
-import { fixtureRoster, type FixtureSource } from "./fixture-roster";
+import {
+  fixtureRoster,
+  fixtureRosterRows,
+  type FixtureSource,
+} from "./fixture-roster";
 import { RoomLayout } from "./components/RoomLayout";
-import { roomLayoutCrossings, type RoomLayoutScope } from "./room-layout";
+import {
+  roomLayoutCrossings,
+  roomLayoutFixtures,
+  roomLayoutMatches,
+  type RoomLayoutScope,
+} from "./room-layout";
 import type { AirflowView, AirflowViewRequest } from "./airflow-view";
 import {
   airflowSnapshot,
@@ -1540,6 +1552,7 @@ export function Workspace() {
   const fixtureScroll = useRef(0);
   const fixtureRestore = useRef<string | null>(null);
   const layoutScroll = useRef(0);
+  const layoutSearchFocus = useRef(false);
   const [layoutRestore, setLayoutRestore] = useState(0);
   const [layoutVisit, setLayoutVisit] = useState<{
     id: string;
@@ -1590,7 +1603,10 @@ export function Workspace() {
   const [powerScope, setPowerScope] = useState<PowerOverviewScope>("rack");
   const [powerOrder, setPowerOrder] = useState<PowerOverviewOrder>("budget");
   const powerScroll = useRef(0);
-  const [powerRestore, setPowerRestore] = useState(0);
+  const powerRackSummary = useRef<HTMLDetailsElement>(null);
+  const [powerRestore, setPowerRestore] = useState<PowerOverviewRestore | null>(
+    null,
+  );
   const [powerOverviewVisit, setPowerOverviewVisit] = useState<{
     camera: TaskViewMemory | null;
     listQuery: string;
@@ -1602,6 +1618,7 @@ export function Workspace() {
       scroll: number;
     };
     listFilter: PowerOverviewFilter;
+    rackOpen: boolean;
     scope: PowerOverviewScope;
     order: PowerOverviewOrder;
     scroll: number;
@@ -4058,6 +4075,25 @@ export function Workspace() {
     setLayoutReturning(false);
     fixtureRestore.current = null;
   };
+  const returnToFixtureMap = () => {
+    if (!layoutQuery.trim() && fixtureQuery.trim()) {
+      const rows = fixtureRosterRows(fixtureSource, fixtureQuery);
+      if (rows.length === 1) {
+        const id = rows[0].fixture.id;
+        const points = roomLayoutFixtures.filter((point) =>
+          roomLayoutMatches(point, fixtureQuery),
+        );
+        setLayoutQuery(
+          points.length === 1 && points[0].id === id ? fixtureQuery : id,
+        );
+      }
+    }
+    layoutSearchFocus.current = true;
+    setShowFixtureRoster(false);
+    setLayoutVisit(null);
+    setLayoutReturning(false);
+    setLayoutRestore(0);
+  };
   const rememberLayoutSelection = (
     id: string,
     roster?: NonNullable<typeof layoutVisit>["roster"],
@@ -4490,7 +4526,7 @@ export function Workspace() {
     setFilter(visit.filter);
     setOnlyAlarms(visit.onlyAlarms);
     restoreListPanels(visit.inspector, visit.sceneNav);
-    setPowerRestore((value) => value + 1);
+    setPowerRestore({ id: visit.id, rackOpen: visit.rackOpen });
   };
   const clearPowerOverviewInspection = () => {
     setPowerOverviewVisit(null);
@@ -4521,6 +4557,7 @@ export function Workspace() {
             sceneNav,
             listQuery: powerQuery,
             listFilter: powerFilter,
+            rackOpen: powerRackSummary.current?.open ?? false,
             scope: powerScope,
             order: powerOrder,
             scroll: powerScroll.current,
@@ -4531,7 +4568,7 @@ export function Workspace() {
             inspector,
           },
     );
-    setPowerRestore(0);
+    setPowerRestore(null);
     if (action !== "details") control({ type: "analysis", value: false });
     setMetric("power");
     if (action === "feeder") {
@@ -5717,7 +5754,7 @@ export function Workspace() {
     setPowerQuery("");
     setPowerFilter("all");
     powerScroll.current = 0;
-    setPowerRestore(0);
+    setPowerRestore(null);
     setPowerOverviewVisit(null);
     setOutletNetworkVisit(null);
     setPowerOverviewReturning(false);
@@ -6832,7 +6869,7 @@ export function Workspace() {
       if (view === "inlet" && environment) selectObject("room-01", true);
     }
     if (view === "feeders") openFeeders();
-    if (view === "power") setPowerRestore(0);
+    if (view === "power") setPowerRestore(null);
     if (roomAlarms) {
       setAlarmRestore(0);
       setOnlyAlarms(view === "alarms");
@@ -6864,7 +6901,7 @@ export function Workspace() {
       if (entry.id === "space") setLayoutRestore(0);
       if (entry.id === "alarms") setAlarmRestore(0);
       if (entry.id === "power") {
-        setPowerRestore(0);
+        setPowerRestore(null);
         setFeederRestore(null);
       }
       if (!nav) {
@@ -7423,7 +7460,8 @@ export function Workspace() {
               visible={nav}
               ready={ready && !powerOverviewReturning}
               scroll={powerScroll}
-              restoreRevision={powerRestore}
+              restore={powerRestore}
+              rackSummary={powerRackSummary}
               onRack={(id) => {
                 setPowerScope("rack");
                 selectObject(id);
@@ -7450,12 +7488,7 @@ export function Workspace() {
               onQuery={setFixtureQuery}
               onSource={setFixtureSource}
               onInspect={inspectFixtureRow}
-              onMap={() => {
-                setShowFixtureRoster(false);
-                setLayoutVisit(null);
-                setLayoutReturning(false);
-                setLayoutRestore(0);
-              }}
+              onMap={returnToFixtureMap}
             />
           ) : state.level === "room" && navigationView === "layout" ? (
             <RoomLayout
@@ -7558,6 +7591,7 @@ export function Workspace() {
                 setLayoutViewRevision((value) => value + 1);
               }}
               restoreRevision={layoutRestore}
+              searchFocus={layoutSearchFocus}
               scroll={layoutScroll}
               onPreview={(id) => {
                 selectObject(id);

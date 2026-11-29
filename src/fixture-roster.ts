@@ -2,6 +2,7 @@ import definition from "../assets/public/scenes/room-01.json" with { type: "json
 import { environmentProbe } from "./environment-monitoring.ts";
 
 import { environmentRoundFor } from "./environment-rounds.ts";
+import { foldSearchText, includesSearchTerm } from "./search-text.ts";
 
 export type FixtureSource = "all" | "simulated" | "layout";
 const types: Partial<Record<string, { name: string; signal: string }>> = {
@@ -38,17 +39,12 @@ export const fixtureRoster = definition.room.fixtures.flatMap((fixture) => {
   ];
 });
 export function fixtureRosterRows(source: FixtureSource, query: string) {
-  const terms = query
-    .normalize("NFKC")
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+  const terms = foldSearchText(query).trim().split(/\s+/).filter(Boolean);
   return fixtureRoster
     .filter(
       (row) =>
         (source === "all" || row.simulated === (source === "simulated")) &&
-        terms.every((term) => row.search.includes(term)),
+        terms.every((term) => includesSearchTerm(row.search, term)),
     )
     .sort((a, b) => Number(b.simulated) - Number(a.simulated));
 }

@@ -15,6 +15,8 @@ import { clearSearchOnEscape } from "../search-keyboard";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
 import { FocusedResultList } from "./FocusedResultList";
 
+export type PowerOverviewRestore = { id: string; rackOpen: boolean };
+
 export function PowerOverview({
   readings,
   query,
@@ -29,7 +31,8 @@ export function PowerOverview({
   ready,
   returning,
   scroll,
-  restoreRevision,
+  restore,
+  rackSummary,
   onQuery,
   onFilter,
   onRack,
@@ -51,7 +54,8 @@ export function PowerOverview({
   ready: boolean;
   returning: boolean;
   scroll: RefObject<number>;
-  restoreRevision: number;
+  restore: PowerOverviewRestore | null;
+  rackSummary: RefObject<HTMLDetailsElement | null>;
   onQuery: (value: string) => void;
   onFilter: (value: PowerOverviewFilter) => void;
   onRack: (id: string) => void;
@@ -72,21 +76,23 @@ export function PowerOverview({
   const ratioText = (ratio: number | null) =>
     ratio === null ? "—" : budgetPercent(ratio, 1);
   useLayoutEffect(() => {
+    if (restore && rackSummary.current)
+      rackSummary.current.open = restore.rackOpen;
+  }, [restore, rackSummary]);
+  useLayoutEffect(() => {
     if (!visible || !host.current) return;
     host.current.scrollTop = scroll.current;
-    if (!restoreRevision) return;
-    const button =
-      host.current.querySelector<HTMLButtonElement>(
-        `[data-power-id="${selected}"]`,
-      ) ??
-      host.current.querySelector<HTMLButtonElement>(
-        `[data-power-id="${current.rack.id}"]`,
-      );
-    const disclosure = button?.closest("details");
-    if (disclosure) disclosure.open = true;
-    button?.focus({ preventScroll: true });
-    button?.scrollIntoView({ block: "nearest" });
-  }, [visible, restoreRevision, scroll]);
+    if (!restore) return;
+    const row = host.current.querySelector<HTMLButtonElement>(
+      `[data-power-id="${restore.id}"]`,
+    );
+    const target =
+      row?.closest("details:not([open])")?.querySelector("summary") ??
+      row ??
+      search.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [visible, restore, scroll]);
   const watchResult = useResultFocusFallback(search);
   const rackGrid = (
     <div className="power-rack-grid" role="group" aria-label="功耗对照机柜">
@@ -139,7 +145,7 @@ export function PowerOverview({
           if (visible) scroll.current = event.currentTarget.scrollTop;
         }}
       >
-        <details className="power-rack-summary">
+        <details className="power-rack-summary" ref={rackSummary}>
           <summary>
             机柜切换{" "}
             <small>

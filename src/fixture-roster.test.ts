@@ -46,6 +46,9 @@ test("设施名单与环境安全布置图使用同一组点位，采样资格�
 test("同一点位内组合匹配常用名称、编号、来源与位置", () => {
   for (const [source, query, id] of [
     ["simulated", " 温湿度  后段 ", "environment-02"],
+    ["all", "environment01", "environment-01"],
+    ["simulated", "ＥＮＶＩＲＯＮＭＥＮＴ０１ 前段", "environment-01"],
+    ["layout", "smoke01", "smoke-01"],
     ["layout", "检漏 地面", "leak-cable-01"],
     ["layout", "ＳＭＯＫＥ－０２ B 排", "smoke-02"],
     ["layout", "门禁 后墙", "access-reader-01"],
@@ -55,5 +58,6 @@ test("同一点位内组合匹配常用名称、编号、来源与位置", () =>
       [id],
     );
   assert.deepEqual(fixtureRosterRows("layout", "温湿度"), []);
+  assert.deepEqual(fixtureRosterRows("layout", "environment01"), []);
   assert.deepEqual(fixtureRosterRows("simulated", "前段 后段"), []);
 });

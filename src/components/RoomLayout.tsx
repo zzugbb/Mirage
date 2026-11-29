@@ -46,6 +46,7 @@ export function RoomLayout({
   ready,
   visible,
   restoreRevision,
+  searchFocus,
   scroll,
   onPreview,
   onLocate,
@@ -72,6 +73,7 @@ export function RoomLayout({
   ready: boolean;
   visible: boolean;
   restoreRevision: number;
+  searchFocus: RefObject<boolean>;
   scroll: RefObject<number>;
   onPreview: (id: string) => void;
   onLocate: (id: string) => void;
@@ -103,6 +105,11 @@ export function RoomLayout({
   useLayoutEffect(() => {
     if (!visible || !host.current) return;
     host.current.scrollTop = scroll.current;
+    if (searchFocus.current) {
+      searchFocus.current = false;
+      search.current?.focus({ preventScroll: true });
+      return;
+    }
     if (restoreRevision && scope === "wall") {
       host.current
         .querySelector<HTMLButtonElement>(`[data-wall-row="${selected}"]`)
@@ -110,6 +117,17 @@ export function RoomLayout({
       return;
     }
     if (restoreRevision) {
+      const filteredRack =
+        scope === "equipment" && hasQuery && current?.kind === "rack";
+      if (
+        filteredRack &&
+        (selectedDevice
+          ? !selectedInResults
+          : selected === current.id && !matches.includes(current))
+      ) {
+        search.current?.focus({ preventScroll: true });
+        return;
+      }
       let button =
         host.current.querySelector<HTMLButtonElement>(
           `[data-device-result="${selected}"]`,
@@ -120,7 +138,7 @@ export function RoomLayout({
         map.current?.querySelector<HTMLButtonElement>(
           `[data-layout-id="${active}"]`,
         );
-      if (button?.dataset.layoutId === selected) {
+      if (!filteredRack && button?.dataset.layoutId === selected) {
         const entry = host.current.querySelector<HTMLButtonElement>(
           `[data-enter-layout-rack="${selected}"], [data-layout-point-details="${selected}"]`,
         );
@@ -144,7 +162,7 @@ export function RoomLayout({
           { block: "nearest" },
         );
     }
-  }, [visible, restoreRevision, scroll]);
+  }, [visible, restoreRevision, scroll, searchFocus]);
   useLayoutEffect(() => {
     const focused = document.activeElement;
     if (
