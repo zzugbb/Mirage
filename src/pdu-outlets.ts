@@ -6,6 +6,7 @@ import {
   type PowerLink,
 } from "./power-config.ts";
 import { deviceById, rackForDevice } from "./installation.ts";
+import { foldSearchText, includesSearchTerm } from "./search-text.ts";
 import { unitLabel, partsForDevice, subpartsForDevice } from "./catalog.ts";
 import {
   pduOutletPosition,
@@ -105,7 +106,7 @@ export function pduOutlet(pduId: string, outlet: number | null) {
 /** 编号随配置高度递增，俯看列表按高到低排列；查找只淡化，不重排插座。 */
 export function pduOutlets(pduId: string, query = "") {
   if (!pduById(pduId)) return [];
-  const term = query.normalize("NFKC").trim().toLowerCase();
+  const term = foldSearchText(query).trim();
   const outlet = /^\d+$/.test(term) ? Number(term) : null;
   const units = rackUnitQuery({ level: "room" }, term);
   return Array.from({ length: powerSettings.outletsPerPdu }, (_, index) => {
@@ -127,7 +128,7 @@ export function pduOutlets(pduId: string, query = "") {
         !!row.device &&
         matchesRackUnits(row.device, units) &&
         units.terms.every((word) => description.includes(word));
-    } else matches = text.includes(term);
+    } else matches = includesSearchTerm(text, term);
     return { ...row, matches };
   });
 }

@@ -1,5 +1,6 @@
 import { racks, devices, deviceById, rackForDevice } from "./installation.ts";
 import { modelForDevice, networkLinks } from "./catalog.ts";
+import { includesSearchTerm } from "./search-text.ts";
 import {
   networkEndpoints,
   networkSearchTerms,
@@ -37,7 +38,7 @@ function connectionMatches(link: NetworkLink, terms: string[]) {
         return u >= start && u < start + modelForDevice(deviceId).units;
       });
     }
-    return text.includes(term);
+    return includesSearchTerm(text, term);
   });
 }
 

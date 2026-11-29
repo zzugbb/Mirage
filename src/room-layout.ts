@@ -9,6 +9,7 @@ import {
   unitLabel,
 } from "./catalog.ts";
 import { normalizeResourceTerm, rackUnitQuery } from "./review-resources.ts";
+import { foldSearchText, includesSearchTerm } from "./search-text.ts";
 import { pduById } from "./power-config.ts";
 import {
   lightTrayCrossings,
@@ -224,17 +225,17 @@ export const layoutDeviceRows = devices
       units,
       start: device.startUnit,
       end: device.startUnit + model.units - 1,
-      search: [
-        rack.name,
-        rack.id,
-        device.id,
-        device.name,
-        model.name,
-        categoryNames[model.category as keyof typeof categoryNames],
-        model.units + "U",
-      ]
-        .join(" ")
-        .toLowerCase(),
+      search: foldSearchText(
+        [
+          rack.name,
+          rack.id,
+          device.id,
+          device.name,
+          model.name,
+          categoryNames[model.category as keyof typeof categoryNames],
+          model.units + "U",
+        ].join(" "),
+      ),
     };
   })
   .sort((a, b) => b.start - a.start);
@@ -244,13 +245,13 @@ export function layoutDeviceMatches(
   units = rackUnitQuery({ level: "room" }, query),
 ) {
   if (units?.error || (units?.rack && units.rack.id !== rackId)) return [];
-  const words = units?.terms ?? query.trim().toLowerCase().split(/\s+/);
+  const words = units?.terms ?? foldSearchText(query).trim().split(/\s+/);
   return layoutDeviceRows.filter((row) => {
     if (row.rackId !== rackId) return false;
     if (units && (row.start > units.last || row.end < units.first))
       return false;
     const text = units ? normalizeResourceTerm(row.search) : row.search;
-    return words.every((word) => text.includes(word));
+    return words.every((word) => includesSearchTerm(text, word));
   });
 }
 export function roomLayoutMatches(
@@ -260,18 +261,17 @@ export function roomLayoutMatches(
 ) {
   if (item.kind === "rack")
     return layoutDeviceMatches(item.id, query, units).length > 0;
-  const content = [item.id, item.name, item.short, item.location ?? ""]
-    .join(" ")
-    .toLocaleLowerCase();
-  return query
+  const content = foldSearchText(
+    [item.id, item.name, item.short, item.location ?? ""].join(" "),
+  );
+  return foldSearchText(query)
     .trim()
-    .toLocaleLowerCase()
     .split(/\s+/)
     .every((word) =>
       (item.kind === "crossing" || item.kind === "branch") &&
       /^[ab]$/.test(word)
         ? item.short[0].toLowerCase() === word
-        : content.includes(word),
+        : includesSearchTerm(content, word),
     );
 }
 /** 图上方向按固定 X/Z 投影，不声称地理朝向；键盘只移动焦点，Enter 才选择。 */

@@ -1,4 +1,5 @@
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
+import { foldSearchText, includesSearchTerm } from "./search-text.ts";
 import {
   devices,
   deviceById,
@@ -51,9 +52,7 @@ export const switchPorts = networkSettings.switchPortGroups.flatMap((group) =>
 
 // 将界面里的“端口 09”和“控制器 B”等完整字段保留为一个查找词。
 export function networkSearchTerms(query: string) {
-  return query
-    .normalize("NFKC")
-    .toLowerCase()
+  return foldSearchText(query)
     .replace(/(^|[\s/])(交换机口|逻辑口|端口|口)\s+(?=\d)/g, "$1$2")
     .replace(/(控制器|接入)\s+([ab])(?=$|[\s/])/g, "$1$2")
     .trim()
@@ -85,7 +84,7 @@ export function devicePortRows(
     const matches = terms.every((term) =>
       /^(?:端口|交换机口)\d+$/.test(term)
         ? switchPortNumber(term) === link?.targetPort
-        : text.includes(term),
+        : includesSearchTerm(text, term),
     );
     return matches ? [{ port, link, peer }] : [];
   });

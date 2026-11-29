@@ -1,5 +1,6 @@
 import { networkLinks } from "./catalog.ts";
 import { deviceById } from "./installation.ts";
+import { foldSearchText, includesSearchTerm } from "./search-text.ts";
 import {
   modelForDevice,
   partsForDevice,
@@ -28,8 +29,9 @@ export function switchPortRows(switchId: string, query = "") {
     );
     const peer = link ? deviceById(link.source)! : null;
     const patchSupported = !!link && supportsNetworkPatch(link);
-    const text =
-      `${port.label} ${port.speedGbps}g ${peer?.name ?? ""} ${peer?.id ?? ""} ${link ? "已配置" : "未配置"} ${patchSupported ? "可看走线" : ""}`.toLowerCase();
+    const text = foldSearchText(
+      `${port.label} ${port.speedGbps}g ${peer?.name ?? ""} ${peer?.id ?? ""} ${link ? "已配置" : "未配置"} ${patchSupported ? "可看走线" : ""}`,
+    );
     return {
       ...port,
       link: link ?? null,
@@ -37,7 +39,9 @@ export function switchPortRows(switchId: string, query = "") {
       patchSupported,
       matches: terms.every((term) => {
         const number = switchPortNumber(term);
-        return number === null ? text.includes(term) : port.port === number;
+        return number === null
+          ? includesSearchTerm(text, term)
+          : port.port === number;
       }),
     };
   });
