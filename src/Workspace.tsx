@@ -3415,6 +3415,10 @@ export function Workspace() {
     state.level === "room" && layer === "overview" && !activeNetworkLink;
   const roomResourceList =
     browsingRoom && (rackView === "list" || rackView === "installation");
+  const roomListOpen =
+    state.level === "room" && navigationView === "list" && !activeNetworkLink;
+  const overviewListRows =
+    roomResourceList || (roomSearchReturning && layer === "overview");
   const roomResourceScroll = useRef(0);
   const roomLayoutDevices =
     browsingRoom && rackView === "layout" && layoutScope === "equipment";
@@ -3422,6 +3426,8 @@ export function Workspace() {
     roomResourceList || roomLayoutDevices ? deviceById(selected) : undefined;
   const [roomSearchOrigin, setRoomSearchOrigin] = useState<{
     id: string;
+    rackId: string;
+    layer: typeof layer;
     query: string;
     filter: ResourceFilter;
     metric: typeof metric;
@@ -3513,11 +3519,11 @@ export function Workspace() {
     const origin = roomSearchOrigin;
     if (!origin) return;
     if (
-      (state.level === "room" && layer !== "overview") ||
+      (state.level === "room" && layer !== origin.layer) ||
       tour.mode !== "manual" ||
       activeNetworkLink ||
       (rackView !== "list" && rackView !== "installation") ||
-      rackForDevice(origin.id).id !== rackForDevice(state.deviceId).id
+      origin.rackId !== rackForDevice(state.deviceId).id
     ) {
       setRoomSearchOrigin(null);
       return;
@@ -3563,7 +3569,13 @@ export function Workspace() {
     );
     if (row?.getClientRects().length) {
       const list = row.closest<HTMLElement>(".study-resource-list");
-      if (list) list.scrollTop = origin.scroll;
+      if (list) {
+        list.scrollTop = origin.scroll;
+        const bounds = list.getBoundingClientRect();
+        const target = row.getBoundingClientRect();
+        if (target.bottom <= bounds.top || target.top >= bounds.bottom)
+          row.scrollIntoView({ block: "nearest" });
+      }
       row.focus({ preventScroll: true });
       roomSearchFocus.current = null;
     } else if (roomSearchReturning) {
@@ -3704,27 +3716,29 @@ export function Workspace() {
 
   const rememberRoomSearch = useCallback(
     (id: string) => {
-      if (
-        roomResourceList &&
-        (query.trim() || filter !== "all") &&
-        deviceById(id) &&
-        rows.some((row) => row.id === id)
-      ) {
-        setRoomSearchOrigin({
-          id,
-          query,
-          filter,
-          metric,
-          inspector,
-          camera: captureTaskView.current?.("room") ?? null,
-          scroll:
-            navigationRef.current?.querySelector(".study-resource-list")
-              ?.scrollTop ?? 0,
-        });
-        setRackView("installation");
-      }
+      const device = deviceById(id);
+      const rackId = device?.rackId ?? rackById(id)?.id;
+      if (!roomListOpen || !rackId || !rows.some((row) => row.id === id))
+        return;
+      const list = navigationRef.current?.querySelector<HTMLElement>(
+        ".study-resource-list",
+      );
+      setRoomSearchOrigin({
+        id,
+        rackId,
+        layer,
+        query,
+        filter,
+        metric,
+        inspector,
+        camera: captureTaskView.current?.("room") ?? null,
+        scroll: list?.clientHeight
+          ? list.scrollTop
+          : roomResourceScroll.current,
+      });
+      if (layer === "overview" && device) setRackView("installation");
     },
-    [roomResourceList, query, filter, metric, rows, inspector],
+    [roomListOpen, layer, query, filter, metric, rows, inspector],
   );
   const returnRackDevice = useCallback(() => {
     const origin = rackDeviceVisit;
@@ -3768,7 +3782,7 @@ export function Workspace() {
       origin.inspector && !matchMedia("(max-width: 1099px)").matches,
     );
     control({ type: "analysis", value: false });
-    control({ type: "layer", layer: "overview" });
+    control({ type: "layer", layer: origin.layer });
     control({ type: "return-room-list", id: origin.id, level: "room" });
   };
   const selectObject = useCallback(
@@ -3788,7 +3802,7 @@ export function Workspace() {
         state.level === "rack" &&
         (navigationView === "list" ||
           (navigationView === "installation" &&
-            (!roomSearchOrigin || rackResourcesFiltered))) &&
+            (roomSearchOrigin?.id !== id || rackResourcesFiltered))) &&
         deviceById(id)?.rackId === rackForDevice(state.deviceId).id
       ) {
         const row = navigationRef.current?.querySelector<HTMLButtonElement>(
@@ -3920,7 +3934,8 @@ export function Workspace() {
     setPowerLinkId((current) =>
       powerContextIncludes(id, state.deviceId, current) ? current : null,
     );
-    if (installation) rememberRoomSearch(id);
+    if (installation || (layer !== "overview" && deviceById(id)))
+      rememberRoomSearch(id);
     control({
       type: installation ? "locate-installation" : "focus-resource",
       id,
@@ -6684,15 +6699,20 @@ export function Workspace() {
       },
     });
   }
-  if (state.level !== "room" && roomSearchOrigin) {
-    taskReturns.push({
-      group: "机房名单往返",
-      label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.id)!.name}`,
-      disabled: !!review.pendingId || !!review.pendingEndpoint,
-      escapeReturns: true,
-      onReturn: returnRoomSearch,
-    });
-  }
+  const roomListReturn: StudyReturn | null =
+    state.level !== "room" && roomSearchOrigin
+      ? {
+          group: "机房名单往返",
+          label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.id)?.name ?? rackById(roomSearchOrigin.rackId)!.name}`,
+          disabled: !!review.pendingId || !!review.pendingEndpoint,
+          escapeReturns: true,
+          onReturn: returnRoomSearch,
+        }
+      : null;
+  // 从机柜行逐层进入设备时，优先回柜；从设备行出发则优先回原名单。
+  const fromRackRow =
+    roomSearchOrigin && roomSearchOrigin.id === roomSearchOrigin.rackId;
+  if (roomListReturn && !fromRackRow) taskReturns.push(roomListReturn);
   if (state.level === "device" && rackDeviceVisit?.id === state.deviceId) {
     taskReturns.push({
       group: rackDeviceVisit.view === "list" ? "柜内列表往返" : "安装图往返",
@@ -6702,6 +6722,7 @@ export function Workspace() {
       onReturn: returnRackDevice,
     });
   }
+  if (roomListReturn && fromRackRow) taskReturns.push(roomListReturn);
   const chooseResourcePresentation = (view: ResourceView) => {
     takeover();
     if (state.level === "room" && view !== "list")
@@ -7168,7 +7189,7 @@ export function Workspace() {
                       <option value="storage">存储</option>
                       <option value="facility">设施</option>
                     </select>
-                    {layer === "alarms" && state.level === "rack" && (
+                    {layer === "alarms" && listLevel === "rack" && (
                       <button
                         aria-label="仅看告警"
                         aria-pressed={onlyAlarms}
@@ -7745,13 +7766,14 @@ export function Workspace() {
             />
           ) : (
             <div
-              className={`study-resource-list ${(roomResourceList || roomSearchReturning) && listRows.length > 1 ? "is-room-browser" : ""} ${query.trim() || filter !== "all" ? "is-search" : ""}`}
+              className={`study-resource-list ${overviewListRows && listRows.length > 1 ? "is-room-browser" : ""} ${query.trim() || filter !== "all" ? "is-search" : ""}`}
               key={`${listLevel}:${state.deviceId}`}
               onScroll={(event) => {
                 if (
-                  (roomResourceList || roomSearchReturning) &&
+                  (roomListOpen || roomSearchReturning) &&
                   nav &&
-                  !campusScope
+                  !campusScope &&
+                  event.currentTarget.clientHeight
                 )
                   roomResourceScroll.current = event.currentTarget.scrollTop;
               }}
@@ -7885,8 +7907,7 @@ export function Workspace() {
                         deviceById(row.id)?.rackId ===
                           rackForDevice(state.deviceId).id;
                       const roomDeviceRow =
-                        (roomResourceList || roomSearchReturning) &&
-                        !!deviceById(row.id);
+                        overviewListRows && !!deviceById(row.id);
                       const roomUnitDevice = roomDeviceRow && !!listUnitQuery;
                       const locateOnly =
                         roomUnitDevice ||
