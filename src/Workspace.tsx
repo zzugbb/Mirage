@@ -3028,9 +3028,8 @@ export function Workspace() {
       setQuery(origin.query);
       setFilter(origin.filter);
       roomSearchFocus.current = {
-        ...origin,
         id: layoutVisit.id,
-        inspector: layoutVisit.origin.inspector,
+        scroll: origin.scroll,
       };
     }
     setLayoutQuery(layoutVisit.query);
@@ -3421,15 +3420,16 @@ export function Workspace() {
     browsingRoom && rackView === "layout" && layoutScope === "equipment";
   const roomDevice =
     roomResourceList || roomLayoutDevices ? deviceById(selected) : undefined;
-  const roomSearchOrigin = useRef<{
+  const [roomSearchOrigin, setRoomSearchOrigin] = useState<{
     id: string;
     query: string;
     filter: ResourceFilter;
+    metric: typeof metric;
     inspector: boolean;
     scroll: number;
     camera?: TaskViewMemory | null;
   } | null>(null);
-  const roomSearchFocus = useRef<typeof roomSearchOrigin.current>(null);
+  const roomSearchFocus = useRef<{ id: string; scroll: number } | null>(null);
   const listUnitQuery =
     state === listState ? unitQuery : rackUnitQuery(listState, query);
   const listBlanking =
@@ -3465,6 +3465,8 @@ export function Workspace() {
 
   const [rackDeviceVisit, setRackDeviceVisit] = useState<{
     view: "installation" | "list";
+    layer: typeof layer;
+    metric: typeof metric;
     id: string;
     camera: TaskViewMemory | null;
     query: string;
@@ -3508,23 +3510,25 @@ export function Workspace() {
     }
   }, [ready, rackDeviceVisit, state.level, state.deviceId]);
   useEffect(() => {
-    const origin = roomSearchOrigin.current;
+    const origin = roomSearchOrigin;
     if (!origin) return;
     if (
-      layer !== "overview" ||
+      (state.level === "room" && layer !== "overview") ||
       tour.mode !== "manual" ||
       activeNetworkLink ||
       (rackView !== "list" && rackView !== "installation") ||
       rackForDevice(origin.id).id !== rackForDevice(state.deviceId).id
     ) {
-      roomSearchOrigin.current = null;
+      setRoomSearchOrigin(null);
       return;
     }
     if (state.level !== "room" || review.pendingId) return;
-    roomSearchOrigin.current = null;
+    setRoomSearchOrigin(null);
     if (selected !== "room-01") return;
     setQuery(origin.query);
     setFilter(origin.filter);
+    setOnlyAlarms(false);
+    setMetric(origin.metric);
     control({ type: "pick", id: origin.id });
     control({ type: "analysis", value: false });
     setRackView("list");
@@ -3535,6 +3539,7 @@ export function Workspace() {
     );
     roomSearchFocus.current = origin;
   }, [
+    roomSearchOrigin,
     state.level,
     state.deviceId,
     layer,
@@ -3705,26 +3710,29 @@ export function Workspace() {
         deviceById(id) &&
         rows.some((row) => row.id === id)
       ) {
-        roomSearchOrigin.current = {
+        setRoomSearchOrigin({
           id,
           query,
           filter,
+          metric,
           inspector,
           camera: captureTaskView.current?.("room") ?? null,
           scroll:
             navigationRef.current?.querySelector(".study-resource-list")
               ?.scrollTop ?? 0,
-        };
+        });
         setRackView("installation");
       }
     },
-    [roomResourceList, query, filter, rows, inspector],
+    [roomResourceList, query, filter, metric, rows, inspector],
   );
   const returnRackDevice = useCallback(() => {
     const origin = rackDeviceVisit;
     if (!origin || origin.returning) return;
     rackDeviceFocus.current = origin.id;
     setRackDeviceVisit({ ...origin, returning: true });
+    control({ type: "layer", layer: origin.layer });
+    setMetric(origin.metric);
     setRackView(origin.view);
     setQuery(origin.query);
     setFilter(origin.filter);
@@ -3741,9 +3749,9 @@ export function Workspace() {
     control({ type: "pick", id: origin.id });
   }, [rackDeviceVisit, nav, control, dispatch]);
   const returnRoomSearch = () => {
-    const origin = roomSearchOrigin.current;
+    const origin = roomSearchOrigin;
     if (!origin || review.pendingId || review.pendingEndpoint) return;
-    roomSearchOrigin.current = null;
+    setRoomSearchOrigin(null);
     roomSearchFocus.current = origin;
     inspectionFocus.current = null;
     skipNavigationSearch.current = !nav;
@@ -3752,12 +3760,15 @@ export function Workspace() {
     });
     setQuery(origin.query);
     setFilter(origin.filter);
+    setOnlyAlarms(false);
+    setMetric(origin.metric);
     setRackView("list");
     setNav(true);
     setInspector(
       origin.inspector && !matchMedia("(max-width: 1099px)").matches,
     );
     control({ type: "analysis", value: false });
+    control({ type: "layer", layer: "overview" });
     control({ type: "return-room-list", id: origin.id, level: "room" });
   };
   const selectObject = useCallback(
@@ -3777,7 +3788,7 @@ export function Workspace() {
         state.level === "rack" &&
         (navigationView === "list" ||
           (navigationView === "installation" &&
-            (!roomSearchOrigin.current || rackResourcesFiltered))) &&
+            (!roomSearchOrigin || rackResourcesFiltered))) &&
         deviceById(id)?.rackId === rackForDevice(state.deviceId).id
       ) {
         const row = navigationRef.current?.querySelector<HTMLButtonElement>(
@@ -3790,6 +3801,8 @@ export function Workspace() {
         if (scroll != null)
           setRackDeviceVisit({
             view: navigationView,
+            layer,
+            metric,
             id,
             camera: captureTaskView.current?.("rack") ?? null,
             query,
@@ -3853,6 +3866,9 @@ export function Workspace() {
       filter,
       onlyAlarms,
       rackResourcesFiltered,
+      layer,
+      metric,
+      roomSearchOrigin,
       rackDeviceVisit,
       returnRackDevice,
       inletView,
@@ -5588,7 +5604,7 @@ export function Workspace() {
     inspectionFocus.current = null;
     setAirflowOrigin(null);
     setReturningFromAirflow(false);
-    roomSearchOrigin.current = null;
+    setRoomSearchOrigin(null);
     roomSearchFocus.current = null;
     setRoomSearchReturn(null);
     roomResourceScroll.current = 0;
@@ -6668,10 +6684,10 @@ export function Workspace() {
       },
     });
   }
-  if (state.level !== "room" && roomSearchOrigin.current) {
+  if (state.level !== "room" && roomSearchOrigin) {
     taskReturns.push({
       group: "机房名单往返",
-      label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.current.id)!.name}`,
+      label: `← 返回机房名单 · ${deviceById(roomSearchOrigin.id)!.name}`,
       disabled: !!review.pendingId || !!review.pendingEndpoint,
       escapeReturns: true,
       onReturn: returnRoomSearch,
@@ -6889,7 +6905,7 @@ export function Workspace() {
                       if (
                         item === campusRoomId &&
                         state.level !== "room" &&
-                        roomSearchOrigin.current
+                        roomSearchOrigin
                       ) {
                         returnRoomSearch();
                         return;

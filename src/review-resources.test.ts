@@ -27,6 +27,11 @@ test("资源可按中文类型、编号、组合位置和 U 位查找，结果�
   assert.equal(compact.length, 1);
   assert.match(compact[0].name, /1U 服务器.*SRV-59/);
   assert.match(compact[0].location, /B04.*U/);
+  assert.deepEqual(
+    findResources(state, "ＳＲＶ－０７", "server").map((row) => row.id),
+    ["srv-07"],
+  );
+  assert.deepEqual(findResources(state, "ＳＲＶ－０７", "switch"), []);
   assert.equal(findResources(state, "不存在的资源", "all").length, 0);
 });
 

@@ -258,7 +258,12 @@ export function findResources(
   const catalog = resourceCatalog(state.deviceId);
   const terms =
     units?.terms ??
-    query.trim().split(/\s+/).filter(Boolean).map(normalizeResourceTerm);
+    query
+      .normalize("NFKC")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(normalizeResourceTerm);
   if (!units && terms.length === 1) {
     const exact = catalog.find(
       (resource) =>
