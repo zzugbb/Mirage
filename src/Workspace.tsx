@@ -3843,9 +3843,7 @@ export function Workspace() {
       if (
         enter &&
         state.level === "rack" &&
-        (navigationView === "list" ||
-          (navigationView === "installation" &&
-            (roomSearchOrigin?.id !== id || rackResourcesFiltered))) &&
+        (navigationView === "list" || navigationView === "installation") &&
         deviceById(id)?.rackId === rackForDevice(state.deviceId).id
       ) {
         const row = navigationRef.current?.querySelector<HTMLButtonElement>(
@@ -3922,10 +3920,8 @@ export function Workspace() {
       query,
       filter,
       onlyAlarms,
-      rackResourcesFiltered,
       layer,
       metric,
-      roomSearchOrigin,
       rackDeviceVisit,
       returnRackDevice,
       inletView,
@@ -6499,6 +6495,7 @@ export function Workspace() {
   }
   if (portVisit) {
     taskReturns.push({
+      roomPath: portVisit.level === "room",
       group: "端口核对往返",
       label: `← 返回 ${deviceById(portVisit.check.switchId)!.name} · 端口 ${String(portVisit.check.port).padStart(2, "0")}`,
       disabled: !ready || portReturning,
@@ -6525,6 +6522,7 @@ export function Workspace() {
         : "功耗"
       : "";
     taskReturns.push({
+      roomPath: (peakVisit ?? sourceVisit)?.level === "room",
       group: `${analysisTask}核对往返`,
       label: `← 返回${entityById(analysisScopeId)?.name} · ${metricName}${analysisTask}核对`,
       disabled: !ready || peakReturning || sourceReturning,
@@ -6560,6 +6558,7 @@ export function Workspace() {
   }
   if (grilleVisit) {
     taskReturns.push({
+      roomPath: true,
       group: "格栅气流检视往返",
       label: `← 返回格栅布置 · ${rackById(grilleVisit.rackId)?.name}`,
       disabled: !ready || grilleReturning,
@@ -6576,6 +6575,7 @@ export function Workspace() {
       ? deviceById(coolingVisit.deviceId)?.name
       : undefined;
     taskReturns.push({
+      roomPath: true,
       group: "服务范围检视往返",
       label: activeCoolingDrain
         ? `← 返回 ${deviceById(activeCoolingDrain.link.deviceId)?.name} ${activeCoolingDrain.view === "terminal-face" ? "柜面核对" : "气流端点"}`
@@ -6620,7 +6620,7 @@ export function Workspace() {
   }
   if (powerOverviewVisit) {
     taskReturns.push({
-      roomPath: powerOverviewVisit.sceneNav !== undefined,
+      roomPath: true,
       group: "功耗对照往返",
       label: powerOverviewVisit.feeder
         ? `← 返回配电出线 ${pduById(powerLinkById(powerOverviewVisit.feeder.linkId)!.pduId)!.sourcePort}`
@@ -6636,6 +6636,7 @@ export function Workspace() {
   }
   if (networkMapVisit || (state.level !== "room" && rackView === "network")) {
     taskReturns.push({
+      roomPath: !!networkMapVisit,
       group: "网络接入往返",
       label: originalNetworkLink
         ? `← 返回 ${deviceById(originalNetworkLink.source)!.name} · 接入 ${switchRole(originalNetworkLink.target)}`
@@ -6647,6 +6648,7 @@ export function Workspace() {
   if (aisleVisit) {
     const { front, rear } = aisleVisit.aisle;
     taskReturns.push({
+      roomPath: true,
       group: "排间通道往返",
       label: `← 返回通道名单 · ${front.rackName.split(" ")[0]} / ${rear.rackName.split(" ")[0]}`,
       disabled: !ready || aisleReturning,
@@ -6660,8 +6662,7 @@ export function Workspace() {
     (inletSession && state.level !== "room")
   ) {
     taskReturns.push({
-      roomPath:
-        inletInspection?.sceneNav !== undefined && !activeInletAirflowVisit,
+      roomPath: !!(activeInletAirflowVisit || inletInspection || inletPair),
       group: "进风对照往返",
       label: activeInletAirflowVisit?.evidence
         ? "← 返回切片估计依据"
@@ -6686,6 +6687,7 @@ export function Workspace() {
   }
   if (comparisonVisit && !comparisonReturning) {
     taskReturns.push({
+      roomPath: true,
       group: "机房空间核查往返",
       label: `← ${spaceVisit ? `机房 · ${spaceRangeLabel(comparisonVisit.range)}` : roomRangeName}`,
       disabled: !ready || spaceReturning,
@@ -6724,7 +6726,7 @@ export function Workspace() {
   }
   if (activeAlarmVisit) {
     taskReturns.push({
-      roomPath: activeAlarmVisit.sceneNav !== undefined,
+      roomPath: true,
       group: "告警排查往返",
       label: `← 返回告警列表 · ${deviceById(activeAlarmVisit.id)?.name}`,
       disabled: !ready,
@@ -6764,6 +6766,7 @@ export function Workspace() {
         ? "设施名单"
         : "布置图";
     taskReturns.push({
+      roomPath: true,
       group: "布置导览往返",
       label: `← 返回${destination} · ${layoutReturnName}`,
       caption: `← ${destination} · ${layoutReturnName}`,
@@ -6805,6 +6808,7 @@ export function Workspace() {
     });
   }
   if (roomListReturn && fromRackRow) taskReturns.push(roomListReturn);
+  // 空间路径只返回有机房来源的任务，跳过柜内插座、安装图等中间步骤。
   const roomPathReturn =
     state.level !== "room"
       ? taskReturns.find((action) => action.roomPath)
