@@ -460,6 +460,18 @@ import "./workspace-ui.css";
 
 const rackDeviceScrollSelector =
   ".rack-installation-scroll, .study-resource-list";
+function restoreResourceScroll(
+  list: HTMLElement,
+  scroll: number,
+  row: HTMLElement | null,
+) {
+  list.scrollTop = scroll;
+  if (!row) return;
+  const bounds = list.getBoundingClientRect();
+  const target = row.getBoundingClientRect();
+  if (target.bottom <= bounds.top || target.top >= bounds.bottom)
+    row.scrollIntoView({ block: "nearest" });
+}
 const airflowRacks = racks.map((rack) => ({
   rack,
   device: representativeAirflowDevice(rack.id),
@@ -1917,8 +1929,7 @@ export function Workspace() {
   const [resourceFilter, setFilter] = useState<ResourceFilter>("all");
   const filter = state.level === "device" ? "all" : resourceFilter;
   const [onlyAlarms, setOnlyAlarms] = useState(false);
-  const rackResourcesFiltered =
-    !!query.trim() || filter !== "all" || onlyAlarms;
+  const resourcesFiltered = !!query.trim() || filter !== "all" || onlyAlarms;
   const alarmResultRef =
     state.level === "rack" && onlyAlarms ? watchResourceResult : undefined;
   const roomAlarms = listLevel === "room" && layer === "alarms";
@@ -3511,7 +3522,7 @@ export function Workspace() {
       `button[data-device="${rackDeviceVisit.id}"]`,
     );
     rackDeviceFocus.current = null;
-    list.scrollTop = rackDeviceVisit.scroll;
+    restoreResourceScroll(list, rackDeviceVisit.scroll, row);
     (row ?? resourceSearch.current)?.focus({ preventScroll: true });
   }, [rackDeviceVisit, nav, state.level, selected]);
   useEffect(() => {
@@ -3567,28 +3578,20 @@ export function Workspace() {
       selected !== origin.id
     )
       return;
-    const row = navigationRef.current?.querySelector<HTMLButtonElement>(
+    const list = navigationRef.current?.querySelector<HTMLElement>(
+      navigationView === "airflow"
+        ? ".airflow-rack-list"
+        : ".study-resource-list",
+    );
+    if (!list?.clientHeight) return;
+    const row = list.querySelector<HTMLButtonElement>(
       navigationView === "airflow"
         ? `[data-airflow-device="${origin.id}"]`
         : ".study-resource.selected .study-resource-text",
     );
-    if (row?.getClientRects().length) {
-      const list = row.closest<HTMLElement>(
-        ".study-resource-list, .airflow-rack-list",
-      );
-      if (list) {
-        list.scrollTop = origin.scroll;
-        const bounds = list.getBoundingClientRect();
-        const target = row.getBoundingClientRect();
-        if (target.bottom <= bounds.top || target.top >= bounds.bottom)
-          row.scrollIntoView({ block: "nearest" });
-      }
-      row.focus({ preventScroll: true });
-      roomSearchFocus.current = null;
-    } else if (roomSearchReturning) {
-      resourceSearch.current?.focus({ preventScroll: true });
-      roomSearchFocus.current = null;
-    }
+    restoreResourceScroll(list, origin.scroll, row);
+    (row ?? resourceSearch.current)?.focus({ preventScroll: true });
+    roomSearchFocus.current = null;
   }, [
     selected,
     nav,
@@ -3749,11 +3752,12 @@ export function Workspace() {
         state.level === "room" &&
         navigationView === "airflow" &&
         airflowRacks.some(({ device }) => device?.id === id);
-      if (
-        !rackId ||
-        !(airflowRow || (roomListOpen && rows.some((row) => row.id === id)))
-      )
-        return;
+      // 改查其他设备后，场景仍可进入之前选中的设备。
+      const fromList =
+        roomListOpen &&
+        ((resourcesFiltered && device && id === selected) ||
+          rows.some((row) => row.id === id));
+      if (!rackId || !(airflowRow || fromList)) return;
       const list = navigationRef.current?.querySelector<HTMLElement>(
         airflowRow ? ".airflow-rack-list" : ".study-resource-list",
       );
@@ -3776,6 +3780,8 @@ export function Workspace() {
     },
     [
       roomListOpen,
+      resourcesFiltered,
+      selected,
       state.level,
       navigationView,
       layer,
@@ -3846,10 +3852,9 @@ export function Workspace() {
         (navigationView === "list" || navigationView === "installation") &&
         deviceById(id)?.rackId === rackForDevice(state.deviceId).id
       ) {
-        const row = navigationRef.current?.querySelector<HTMLButtonElement>(
-          `button[data-device="${id}"]`,
+        const list = navigationRef.current?.querySelector<HTMLElement>(
+          rackDeviceScrollSelector,
         );
-        const list = row?.closest<HTMLElement>(rackDeviceScrollSelector);
         const scroll =
           list &&
           (nav ? list.scrollTop : rackScrollPositions.current.get(list));
@@ -7843,7 +7848,7 @@ export function Workspace() {
               readings={spatial.readings}
               rows={rows}
               units={unitQuery}
-              filtered={rackResourcesFiltered}
+              filtered={resourcesFiltered}
               ready={ready}
               visible={nav}
               onPick={selectObject}
