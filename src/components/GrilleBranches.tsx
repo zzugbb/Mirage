@@ -27,14 +27,18 @@ export function GrilleBranches({
 }) {
   const host = useRef<HTMLDetailsElement>(null);
   useLayoutEffect(() => {
-    if (!ready || restore?.rowId !== rowId || !host.current) return;
+    if (restore?.rowId !== rowId || !host.current) return;
     host.current.open = true;
     const panel = host.current.closest<HTMLElement>(".study-inspector");
     if (panel) panel.scrollTop = restore.scroll;
-    host.current
-      .querySelector<HTMLButtonElement>(`[data-branch="${restore.rackId}"]`)
-      ?.focus({ preventScroll: true });
-  }, [rowId, ready, restore]);
+    const branch = host.current.querySelector<HTMLButtonElement>(
+      `[data-branch="${restore.rackId}"]`,
+    );
+    const target = branch?.disabled
+      ? branch.parentElement?.querySelector("button")
+      : branch;
+    target?.focus({ preventScroll: true });
+  }, [rowId, restore]);
   const branches = grilleBranches(rowId);
   return (
     <details

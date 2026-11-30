@@ -22,6 +22,7 @@ export function InletOverview({
   readings,
   visible,
   returning,
+  canRestore,
   showAirflowEntry,
   restoreRevision,
   sections,
@@ -52,6 +53,7 @@ export function InletOverview({
   readings: Map<string, SpatialReading>;
   visible: boolean;
   returning: boolean;
+  canRestore: boolean;
   showAirflowEntry: boolean;
   restoreRevision: number;
   sections: OverviewSections;
@@ -104,7 +106,7 @@ export function InletOverview({
     }
     if (
       !host.current ||
-      (!ready && !returning) ||
+      !canRestore ||
       focusedRevision.current === restoreRevision
     )
       return;
@@ -125,15 +127,7 @@ export function InletOverview({
         : search.current);
     target?.focus({ preventScroll: true });
     if (restoreRevision) target?.scrollIntoView({ block: "nearest" });
-  }, [
-    visible,
-    ready,
-    returning,
-    scroll,
-    restoreRevision,
-    selected,
-    current.rack.id,
-  ]);
+  }, [visible, canRestore, scroll, restoreRevision, selected, current.rack.id]);
   const watchResult = useResultFocusFallback(search);
   const rackGrid = (
     <>

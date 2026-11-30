@@ -22,6 +22,7 @@ export function CoolingRange({
   value,
   readings,
   ready,
+  canRestore,
   open,
   restore,
   searchFocus,
@@ -31,6 +32,7 @@ export function CoolingRange({
   value: CoolingRangeState;
   readings: Map<string, SpatialReading>;
   ready: boolean;
+  canRestore: boolean;
   open: boolean;
   restore: RefObject<CoolingRangePosition | null>;
   searchFocus: RefObject<boolean>;
@@ -50,7 +52,7 @@ export function CoolingRange({
   const search = useRef<HTMLInputElement>(null);
   const [rowMissing, setRowMissing] = useState(false);
   useLayoutEffect(() => {
-    if (!open || !ready || !host.current) return;
+    if (!open || !canRestore || !host.current) return;
     if (searchFocus.current) {
       searchFocus.current = false;
       search.current?.focus({ preventScroll: true });
@@ -71,7 +73,9 @@ export function CoolingRange({
         )
       : null;
     const target =
-      button ??
+      (button?.disabled
+        ? button.closest(".cooling-range-device")?.querySelector("button")
+        : button) ??
       host.current.querySelector<HTMLButtonElement>("[aria-expanded='true']");
     target?.focus({ preventScroll: true });
     if (position.focusKey && !button)

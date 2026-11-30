@@ -98,7 +98,12 @@ export type ReviewAction =
   | { type: "room-airflow" | "room-inlet"; id: string }
   | { type: "return-analysis-scope"; id: string; level: "room" | "rack" }
   | { type: "return-input-scope"; id: string; level: "room" | "rack" }
-  | { type: "return-room-list"; id: string; level: "room" }
+  | {
+      type: "return-room-list";
+      id: string;
+      level: "room";
+      replacePending?: boolean;
+    }
   | { type: "inspect-network-endpoint"; linkId: string; deviceId: string }
   | { type: "inspect-power-input"; linkId: string }
   | Exclude<ExperienceAction, { type: "scene" }>;
@@ -305,12 +310,24 @@ function reviewInteractionTransition(
   ) {
     const validTarget =
       action.type === "return-room-list"
-        ? action.id === "room-01" ||
-          !!deviceById(action.id) ||
-          entityById(action.id)?.kind === "rack"
+        ? canSelectInScene({ ...state.scene, level: "room" }, action.id)
         : action.type === "return-input-scope"
           ? !!sourceMetrics(action.id).length
           : !!peakScopeIds(action.id);
+    // 专题返回可以接管尚未完成的跨柜归位，旧机柜继续收起，目的地改为机房。
+    if (
+      validTarget &&
+      action.type === "return-room-list" &&
+      action.replacePending &&
+      (state.pendingId || state.pendingEndpoint) &&
+      !state.pendingTour
+    )
+      return {
+        ...state,
+        pendingId: "room-01",
+        pendingEndpoint: null,
+        selectedId: action.id,
+      };
     if (
       !validTarget ||
       state.pendingId ||

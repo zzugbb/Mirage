@@ -27,7 +27,7 @@ export function MaintenanceAisles({
   const list = useRef<HTMLDivElement>(null);
   const rows = findMaintenanceAisles(query);
   useLayoutEffect(() => {
-    if (!visible || !ready || !restore || !list.current) return;
+    if (!visible || !restore || !list.current) return;
     const target = list.current.querySelector<HTMLButtonElement>(
       `[data-aisle-row="${restore.rackId}"]`,
     );
@@ -35,7 +35,7 @@ export function MaintenanceAisles({
     target.focus({ preventScroll: true });
     list.current.scrollTop = restore.scroll;
     onRestored();
-  }, [restore, visible, ready, onRestored]);
+  }, [restore, visible, onRestored]);
   const inspect = (row: MaintenanceAisle) => {
     if (ready) onInspect(row, list.current?.scrollTop ?? 0);
   };

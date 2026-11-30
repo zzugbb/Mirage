@@ -504,6 +504,45 @@ export function ReviewScene({
   };
   const [retry, setRetry] = useState(0);
   const reloadButton = useRef<HTMLButtonElement>(null);
+  const retryOrigin = useRef<HTMLElement | null>(null);
+  const roomOffline = state.level === "room" && !!error;
+  useEffect(() => {
+    if (!roomOffline) return;
+    retryOrigin.current = null;
+    const workspace = host.current?.closest("main");
+    // 连按 Tab 到重试会经过筛选和专题按钮。还给开始这串按键时的控件。
+    const panels = ".study-navigation, .study-inspector";
+    let tabOrigin: HTMLElement | null = null;
+    const resetTabOrigin = () => {
+      tabOrigin = null;
+    };
+    const onKey = ({ key, target }: KeyboardEvent) => {
+      if (key !== "Tab") resetTabOrigin();
+      else if (
+        !tabOrigin &&
+        target instanceof HTMLElement &&
+        target.closest(panels)
+      )
+        tabOrigin = target;
+    };
+    const remember = ({ target, relatedTarget }: FocusEvent) => {
+      if (
+        target instanceof HTMLElement &&
+        target.closest(panels) &&
+        relatedTarget instanceof HTMLElement &&
+        !relatedTarget.closest(panels)
+      )
+        retryOrigin.current = tabOrigin ?? target;
+    };
+    workspace?.addEventListener("keydown", onKey, true);
+    workspace?.addEventListener("pointerdown", resetTabOrigin, true);
+    workspace?.addEventListener("focusout", remember);
+    return () => {
+      workspace?.removeEventListener("keydown", onKey, true);
+      workspace?.removeEventListener("pointerdown", resetTabOrigin, true);
+      workspace?.removeEventListener("focusout", remember);
+    };
+  }, [roomOffline, selectedId, layer]);
   const startupView = useRef<{
     key: string;
     view: View;
@@ -2204,10 +2243,17 @@ export function ReviewScene({
     if (
       document.activeElement === document.body ||
       document.activeElement === reloadButton.current
-    )
-      displayMenu.current
-        ?.querySelector("summary")
-        ?.focus({ preventScroll: true });
+    ) {
+      const origin = retryOrigin.current;
+      const target =
+        origin?.isConnected &&
+        origin.checkVisibility() &&
+        !origin.matches(":disabled")
+          ? origin
+          : displayMenu.current?.querySelector("summary");
+      target?.focus({ preventScroll: true });
+    }
+    retryOrigin.current = null;
   }, [retry]);
   const camera = (next: View) => {
     onTakeover();

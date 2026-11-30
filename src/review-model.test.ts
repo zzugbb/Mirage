@@ -85,6 +85,47 @@ test("三维中断仅交还已请求的机房，按当前对象和时刻重建�
   assert.equal(reviewTransition(tour, interrupt), tour);
 });
 
+test("专题返回接管跨柜安装位，迟到的归位反馈保留新选择", () => {
+  const open = { type: "open-resource", id: "srv-54" } as const;
+  const device = reviewTransition(reviewTransition(createReview(), open), open);
+  const expanded = reviewTransition(device, {
+    type: "scene",
+    action: { type: "explode", amount: 1 },
+  });
+  const atTime = reviewTransition(expanded, {
+    type: "scene",
+    action: { type: "seek", time: 40 },
+  });
+  const crossing = reviewTransition(atTime, {
+    type: "locate-installation",
+    id: "srv-07",
+  });
+  assert.equal(crossing.pendingId, "srv-07");
+  const returning = reviewTransition(crossing, {
+    type: "return-room-list",
+    level: "room",
+    id: "srv-54",
+    replacePending: true,
+  });
+  assert.equal(returning.pendingId, "room-01");
+  assert.equal(returning.scene, crossing.scene);
+  const settled = {
+    type: "navigation-ready",
+    key: presentationKey(crossing.scene),
+  } as const;
+  for (const room of [
+    reviewTransition(returning, settled),
+    reviewTransition(returning, { type: "return-room-without-renderer" }),
+  ]) {
+    assert.equal(room.scene.level, "room");
+    assert.equal(room.scene.deviceId, "srv-54");
+    assert.equal(room.scene.selected, "srv-54");
+    assert.equal(room.scene.time, 40);
+    const edited = reviewTransition(room, { type: "pick", id: "srv-08" });
+    assert.equal(reviewTransition(edited, settled), edited);
+  }
+});
+
 test("返回机房机柜行时，归位完成前不切换正在检视的实例", () => {
   const openDevice = { type: "open-resource", id: "srv-07" } as const;
   const device = reviewTransition(
