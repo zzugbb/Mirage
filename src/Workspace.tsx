@@ -2520,9 +2520,9 @@ export function Workspace() {
   const topicReturnAvailable = ready || (!!sceneError && !review.pendingTour);
   const roomListAvailable = state.level === "room" && (ready || !!sceneError);
   const recordReturnAvailable = topicReturnAvailable && !pendingNavigation;
-  const airflowReturnAvailable = airflowOrigin?.outlet
-    ? recordReturnAvailable
-    : ready;
+  // 从柜内临时查看机房气流时，上游名单仍属于出发的机柜或设备。
+  const visitingRoomAirflow =
+    !!airflowOrigin && state.level === "room" && layer === "airflow";
   const canReturnToScope = (level?: typeof state.level) =>
     level === "room" ? topicReturnAvailable : recordReturnAvailable;
   // 机房已接手浏览时先恢复专题。镜头仍可在后台归位，不能再覆盖下一次操作。
@@ -2966,6 +2966,7 @@ export function Workspace() {
     if (
       inletInspection &&
       !inletReturning &&
+      !visitingRoomAirflow &&
       !pairedInlet &&
       ready &&
       state.level === "room" &&
@@ -2975,6 +2976,7 @@ export function Workspace() {
   }, [
     inletInspection,
     inletReturning,
+    visitingRoomAirflow,
     pairedInlet,
     ready,
     state.level,
@@ -3237,13 +3239,25 @@ export function Workspace() {
   ]);
 
   useEffect(() => {
-    if (!comparisonVisit || !roomListAvailable) return;
+    if (
+      !comparisonVisit ||
+      !roomListAvailable ||
+      (visitingRoomAirflow && !comparisonReturning)
+    )
+      return;
     // 归位时可以展开另一柜，等镜头到位后再同步三维选择。
     if (comparisonReturnSelection && selected !== comparisonReturnSelection)
       control({ type: "pick", id: comparisonReturnSelection });
     setComparisonVisit(null);
     setComparisonReturnSelection(null);
-  }, [comparisonVisit, comparisonReturnSelection, roomListAvailable, selected]);
+  }, [
+    comparisonVisit,
+    comparisonReturnSelection,
+    comparisonReturning,
+    roomListAvailable,
+    visitingRoomAirflow,
+    selected,
+  ]);
   useEffect(() => {
     if (networkMapReturning && roomListAvailable) {
       setNetworkMapReturning(false);
@@ -3254,6 +3268,7 @@ export function Workspace() {
     if (
       !networkMapReturning &&
       networkMapVisit &&
+      !visitingRoomAirflow &&
       state.level === "room" &&
       ready &&
       rackView !== "network" &&
@@ -3263,6 +3278,7 @@ export function Workspace() {
   }, [
     networkMapReturning,
     networkMapVisit,
+    visitingRoomAirflow,
     state.level,
     ready,
     rackView,
@@ -3596,19 +3612,25 @@ export function Workspace() {
     if (
       ready &&
       rackDeviceVisit &&
+      !visitingRoomAirflow &&
       (state.level !== "device" || rackDeviceVisit.id !== state.deviceId)
     ) {
       rackDeviceFocus.current = null;
       setRackDeviceVisit(null);
     }
-  }, [ready, rackDeviceVisit, state.level, state.deviceId]);
+  }, [
+    ready,
+    rackDeviceVisit,
+    visitingRoomAirflow,
+    state.level,
+    state.deviceId,
+  ]);
   useEffect(() => {
     const origin = roomSearchOrigin;
-    if (!origin) return;
+    if (!origin || visitingRoomAirflow) return;
     if (
       (state.level === "room" && layer !== origin.layer) ||
       tour.mode !== "manual" ||
-      activeNetworkLink ||
       origin.rackId !== rackForDevice(state.deviceId).id
     ) {
       setRoomSearchOrigin(null);
@@ -3617,6 +3639,7 @@ export function Workspace() {
     if (state.level !== "room" || review.pendingId) return;
     setRoomSearchOrigin(null);
     if (selected !== "room-01") return;
+    setNetworkLinkId(null);
     setQuery(origin.query);
     setFilter(origin.filter);
     setOnlyAlarms(false);
@@ -3632,7 +3655,7 @@ export function Workspace() {
     state.deviceId,
     layer,
     tour.mode,
-    activeNetworkLink,
+    visitingRoomAirflow,
     review.pendingId,
     selected,
   ]);
@@ -3890,6 +3913,7 @@ export function Workspace() {
     const origin = roomSearchOrigin;
     if (!origin || roomSearchBlocked) return;
     setRoomSearchOrigin(null);
+    setNetworkLinkId(null);
     roomSearchFocus.current = origin;
     inspectionFocus.current = null;
     setRoomSearchReturn({
@@ -4980,7 +5004,7 @@ export function Workspace() {
         layer === airflowOrigin.layer &&
         selected === airflowOrigin.selected
       ) {
-        if (!airflowReturnAvailable) return;
+        if (!recordReturnAvailable) return;
         if (!airflowOrigin.outlet) {
           const panel = inspectorRef.current;
           const button =
@@ -4994,7 +5018,10 @@ export function Workspace() {
           const section = button?.closest("details");
           if (section) section.open = true;
           if (panel) panel.scrollTop = airflowOrigin.detailScroll;
-          button?.focus({ preventScroll: true });
+          if (button && !button.disabled) button.focus({ preventScroll: true });
+          else if (section)
+            section.querySelector("summary")?.focus({ preventScroll: true });
+          else focusAfterTaskEnd.current = true;
         }
       }
       setReturningFromAirflow(false);
@@ -5011,14 +5038,14 @@ export function Workspace() {
     airflowOrigin,
     returningFromAirflow,
     ready,
-    airflowReturnAvailable,
+    recordReturnAvailable,
     state.level,
     layer,
     selected,
     activeAirflowVisit,
   ]);
   const returnFromRoomAirflow = () => {
-    if (!airflowReturnAvailable || !airflowOrigin) return;
+    if (!recordReturnAvailable || !airflowOrigin) return;
     setReturningFromAirflow(true);
     setAirflowVisit(null);
     setAirflowResponse(null);
@@ -6618,7 +6645,7 @@ export function Workspace() {
     taskReturns.push({
       group: "机房气流往返",
       label: `← 返回 ${destination}`,
-      disabled: !airflowReturnAvailable || returningFromAirflow,
+      disabled: !recordReturnAvailable || returningFromAirflow,
       onReturn: returnFromRoomAirflow,
     });
   }
