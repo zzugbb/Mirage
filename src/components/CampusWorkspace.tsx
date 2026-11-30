@@ -475,10 +475,10 @@ export function CampusWorkspace({
                     hidden={!showPowerRoute}
                   >
                     <p>
-                      备用电源经地下管沟跨服务路接入 A
-                      栋，楼内经供配电区送往机房。
+                      线路从备用电源箱出发，经地下管沟跨服务路，接到 A
+                      栋外墙的配电接线盒。
                     </p>
-                    <p>{outdoor.status}</p>
+                    <p>楼内经供配电区送往机房。{outdoor.status}</p>
                   </div>
                 </>
               ) : (

@@ -734,6 +734,81 @@ test("园区护柱避开步行入口，单车装卸位与北侧维护周转各�
     vanBody.min.x >= loading.unloading.center[0] + loading.unloading.width / 2,
   );
   assert.ok(vanBody.max.x <= loading.bay.center[0] + loading.bay.width / 2);
+  const { van: vanSize } = loading;
+  const ground = van.getWorldPosition(new Vector3());
+  const envelope = new Box3();
+  const tires = van.getObjectsByProperty("name", "campus-van-tire");
+  for (const child of van.children) {
+    if (!(child instanceof Mesh) || child.material.transparent) continue;
+    envelope.union(new Box3().setFromObject(child));
+  }
+  assert.ok(envelope.min.x >= ground.x - vanSize.rearOverhang - 1e-6);
+  assert.ok(
+    envelope.max.x <= ground.x + vanSize.length - vanSize.rearOverhang + 1e-6,
+  );
+  assert.ok(envelope.max.y <= ground.y + vanSize.height + 1e-6);
+  assert.ok(envelope.min.z >= ground.z - vanSize.width / 2 - 1e-6);
+  assert.ok(envelope.max.z <= ground.z + vanSize.width / 2 + 1e-6);
+  assert.equal(tires.length, 4);
+  assert.equal(
+    van.getObjectsByProperty("name", "campus-van-wheel-rim").length,
+    4,
+  );
+  assert.ok(
+    tires.every(
+      (tire) =>
+        Math.abs(new Box3().setFromObject(tire).min.y - ground.y) < 1e-6,
+    ),
+  );
+  const glass = van.getObjectByName("campus-van-windshield")!;
+  const glassCenter = new Box3().setFromObject(glass).getCenter(new Vector3());
+  const glassNormal = new Vector3(1, 0.72, 0).normalize();
+  const glassProbe = new Raycaster(
+    glassCenter.clone().addScaledVector(glassNormal, 0.4),
+    glassNormal.negate(),
+  );
+  assert.equal(
+    glassProbe.intersectObjects(
+      [van.getObjectByName("campus-delivery-van-body")!, glass],
+      false,
+    )[0].object,
+    glass,
+  );
+  const windows = van.getObjectsByProperty("name", "campus-van-side-glass");
+  assert.equal(windows.length, 2);
+  for (const side of [-1, 1]) {
+    for (const x of [1.56, 1.83, 2.1]) {
+      const ray = new Raycaster(
+        new Vector3(ground.x + x, ground.y + 1.55, ground.z + 2 * side),
+        new Vector3(0, 0, -side),
+      );
+      const hit = ray.intersectObjects(
+        [van.getObjectByName("campus-delivery-van-body")!, ...windows],
+        false,
+      )[0];
+      assert.equal(hit.object.name, "campus-van-side-glass");
+    }
+  }
+  const lamps = van.getObjectsByProperty("name", "campus-van-headlamp");
+  assert.equal(lamps.length, 2);
+  for (const lamp of lamps) {
+    const center = new Box3().setFromObject(lamp).getCenter(new Vector3());
+    const ray = new Raycaster(
+      center.add(new Vector3(0.5, 0, 0)),
+      new Vector3(-1, 0, 0),
+    );
+    assert.equal(
+      ray.intersectObjects(
+        [van.getObjectByName("campus-delivery-van-body")!, lamp],
+        false,
+      )[0].object,
+      lamp,
+    );
+  }
+  assert.equal(
+    van.getObjectsByProperty("name", "campus-van-cargo-door").length,
+    2,
+  );
   const crates = plan.getObjectsByProperty("name", "campus-yard-transit-crate");
   assert.equal(crates.length, 2);
   for (const crate of crates) {
@@ -864,6 +939,12 @@ test("备用电源箱顺服务路布置，南端道口接检修面，地下线�
     plan.getObjectsByProperty("name", "backup-power-cable-well").length,
     2,
   );
+  assert.equal(plan.getObjectByName("backup-power-building-inlet"), undefined);
+  const inlet = new Box3().setFromObject(
+    plan.getObjectByName("backup-power-inlet-box")!,
+  );
+  assert.ok(inlet.containsPoint(new Vector3(...backup.inlet)));
+  assert.deepEqual(backup.conduit.at(-1), backup.inlet);
   assert.equal(powerRoute?.visible, false);
   assert.ok(
     powerRoute?.geometry.getAttribute("position").count ===

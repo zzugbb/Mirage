@@ -10,6 +10,7 @@ import {
   type SpacePoint,
 } from "../campus-layout.ts";
 import { createCampusTrees } from "./campus-trees.ts";
+import { buildCampusVan } from "./campus-van.ts";
 import { floorGrilleRows, floorGrilleSettings } from "../floor-grilles.ts";
 import { entranceFixture, entranceOpening } from "../entrance.ts";
 import { buildEntrance } from "./entrance.ts";
@@ -1589,14 +1590,23 @@ function backupPowerConnection(
     lid.position.y = 0.013;
     cover.add(base, lid);
   }
-  floorPlaque(
+  const [x, y, z] = backup.inlet;
+  const cabinet = box(plan, [0.198, 0.43, 0.47], [x - 0.049, y, z], "#737e7c");
+  cabinet.name = "backup-power-inlet-box";
+  box(plan, [0.034, 0.378, 0.417], [x + 0.063, y + 0.002, z], "#87918b");
+  box(
     plan,
-    "backup-power-building-inlet",
-    "配电接入",
-    [backup.inlet[0] + 0.55, backup.inlet[1] + 0.01, backup.inlet[2]],
-    [1.02, 0.34],
-    "ground",
+    [0.028, 0.072, 0.032],
+    [x + 0.084, y - 0.005, z - 0.134],
+    "#505956",
   );
+  const bottom = y - 0.215;
+  const riser = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.034, 0.034, bottom + 0.042, 12),
+    iron,
+  );
+  riser.position.set(x - 0.055, (bottom - 0.042) / 2, z);
+  plan.add(riser);
   const route = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(
       backup.conduit.map((point) => new THREE.Vector3(...point)),
@@ -1831,91 +1841,12 @@ function loadingYard(
   vehicle.name = "campus-sample-delivery-van";
   vehicle.position.set(pose.x - dx, yardLevel, pose.z - dz);
   group.add(vehicle);
-  const rear = -van.rearOverhang;
-  const nose = rear + van.length;
-  const half = van.width / 2;
-  const mid = (rear + nose) / 2;
   contactShadow(vehicle, shadow, van.length + 0.4, van.width + 0.35, [
-    mid,
+    van.length / 2 - van.rearOverhang,
     0.003,
     0,
   ]);
-  const finish = { roughness: 0.42, metalness: 0.13 };
-  const body = "#c7c7ba";
-  box(
-    vehicle,
-    [van.length, 0.58, van.width - 0.12],
-    [mid, 0.59, 0],
-    "#727d7d",
-    finish,
-  ).name = "campus-delivery-van-body";
-  box(
-    vehicle,
-    [2.75 - rear - 0.029, van.height - 0.88, van.width - 0.1],
-    [(rear + 2.75 + 0.029) / 2, (van.height + 0.88) / 2, 0],
-    body,
-    finish,
-  );
-  box(
-    vehicle,
-    [nose - 2.75 - 0.02, 0.56, van.width - 0.16],
-    [(nose + 2.75 - 0.02) / 2, 1.06, 0],
-    body,
-    finish,
-  );
-  const windshield = box(
-    vehicle,
-    [0.045, 0.56, van.width - 0.33],
-    [2.91, 1.61, 0],
-    "#425b63",
-    { roughness: 0.25 },
-  );
-  windshield.rotation.z = 0.54;
-  const rubber = new THREE.MeshStandardMaterial({
-    color: "#2f3437",
-    roughness: 0.93,
-  });
-  const hub = new THREE.MeshStandardMaterial({
-    color: "#8b9293",
-    metalness: 0.52,
-  });
-  for (const side of [-1, 1]) {
-    box(
-      vehicle,
-      [0.65, 0.42, 0.016],
-      [2.31, 1.63, side * (half - 0.043)],
-      "#465d64",
-    );
-    box(
-      vehicle,
-      [0.017, 0.39, 0.09],
-      [rear + 0.012, 1.01, side * (half - 0.123)],
-      "#903f3f",
-    );
-    box(
-      vehicle,
-      [0.012, 0.17, 0.26],
-      [nose - 0.007, 1.01, side * (half - 0.25)],
-      "#e2d9af",
-    );
-    for (const x of [0, 2.88]) {
-      const tire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 0.18, 18),
-        rubber,
-      );
-      tire.rotation.x = Math.PI / 2;
-      tire.position.set(x, 0.32, side * (half - 0.105));
-      vehicle.add(tire);
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.137, 0.137, 0.016, 16),
-        hub,
-      );
-      cap.rotation.x = Math.PI / 2;
-      cap.position.set(x, 0.32, side * (half - 0.014));
-      vehicle.add(cap);
-    }
-  }
-  box(vehicle, [0.021, 1.06, 0.016], [rear + 0.009, 1.419, 0], "#7f8987");
+  buildCampusVan(vehicle, van);
   labelObstacles.push(
     ...vehicle.children.filter(
       (part): part is THREE.Mesh =>

@@ -400,7 +400,7 @@ export function campusSitePlan(id: string) {
   const crossingZ = -6.45;
   const eastWell = [21.75, 0.021, crossingZ] as SpacePoint;
   const westWell = [14.25, -0.049, crossingZ] as SpacePoint;
-  const inlet = [5.25, -0.049, crossingZ] as SpacePoint;
+  const inlet = [5.15, 0.67, crossingZ] as SpacePoint;
   const backup = {
     boxCenter,
     plinth,
