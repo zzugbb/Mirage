@@ -49,6 +49,42 @@ test("返回机房名单时即选中原设备，机构归位后才切到机房",
   assert.equal(room.scene.time, expanded.scene.time);
 });
 
+test("三维中断仅交还已请求的机房，按当前对象和时刻重建收起的结构", () => {
+  const open = { type: "open-resource", id: "srv-07" } as const;
+  const device = reviewTransition(reviewTransition(createReview(), open), open);
+  const expanded = reviewTransition(device, {
+    type: "scene",
+    action: { type: "explode", amount: 1 },
+  });
+  const interrupt = { type: "return-room-without-renderer" } as const;
+  assert.equal(reviewTransition(expanded, interrupt), expanded);
+  const returning = reviewTransition(expanded, {
+    type: "return-room-list",
+    level: "room",
+    id: "srv-07",
+  });
+  const atTime = reviewTransition(returning, {
+    type: "scene",
+    action: { type: "seek", time: 43 },
+  });
+  const room = reviewTransition(atTime, interrupt);
+  assert.equal(room.scene.level, "room");
+  assert.equal(room.selectedId, "srv-07");
+  assert.equal(room.scene.selected, room.selectedId);
+  assert.equal(room.scene.time, 43);
+  assert.equal(room.pendingId, null);
+  assert.equal(room.scene.explosion, 0);
+  assert.ok(
+    !room.scene.coverOpen &&
+      !room.scene.trayExtended &&
+      !room.scene.doorOpen &&
+      !room.scene.rearDoorOpen,
+  );
+  assert.equal(reviewTransition(room, interrupt), room);
+  const tour = reviewTransition(expanded, { type: "tour-restart" });
+  assert.equal(reviewTransition(tour, interrupt), tour);
+});
+
 test("返回机房机柜行时，归位完成前不切换正在检视的实例", () => {
   const openDevice = { type: "open-resource", id: "srv-07" } as const;
   const device = reviewTransition(

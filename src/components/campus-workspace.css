@@ -161,10 +161,17 @@
   position: absolute;
   top: 50%;
   inset-inline: 24px;
+  transform: translateY(-50%);
   text-align: center;
   color: #adbfca;
 }
-.campus-render-status:focus-visible {
+.campus-render-status button {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--study-line);
+  border-radius: 4px;
+}
+.campus-render-status p:focus-visible {
   outline: 1px solid var(--study-accent);
   outline-offset: 4px;
 }

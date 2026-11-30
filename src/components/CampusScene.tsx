@@ -152,11 +152,13 @@ export function CampusScene({
   const surface = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const cameraTools = useRef<HTMLDivElement>(null);
+  const overviewButton = useRef<HTMLButtonElement>(null);
   const unavailableStatus = useRef<HTMLParagraphElement>(null);
   const unavailableFocus = useRef<HTMLButtonElement | null>(null);
   const nearButton = useRef<HTMLButtonElement>(null);
   const runtime = useRef<CampusSceneControls | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"startup" | "context" | null>(null);
+  const [retry, setRetry] = useState(0);
   const [nearScope, setNearScope] = useState<string | null>(null);
   const [cameraPreset, setCameraPreset] = useState<{
     scopeId: string;
@@ -174,10 +176,10 @@ export function CampusScene({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
-      setError(true);
+      setError("startup");
       return;
     }
-    setError(false);
+    setError(null);
     const devicePixelRatio = Math.min(2, window.devicePixelRatio || 1);
     renderer.setPixelRatio(devicePixelRatio);
     renderer.domElement.dataset.campusCanvas = scope.id;
@@ -835,7 +837,7 @@ export function CampusScene({
         cameraTools.current?.contains(active)
       )
         unavailableFocus.current = active;
-      setError(true);
+      setError("context");
     };
     const restored = () => {
       contextLost = false;
@@ -844,7 +846,7 @@ export function CampusScene({
       if (document.activeElement !== unavailableStatus.current)
         unavailableFocus.current = null;
       if (scope.kind === "campus") renderer.shadowMap.needsUpdate = true;
-      setError(false);
+      setError(null);
     };
     renderer.domElement.addEventListener("webglcontextlost", lost);
     renderer.domElement.addEventListener("webglcontextrestored", restored);
@@ -891,10 +893,10 @@ export function CampusScene({
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [scope, cameras]);
+  }, [scope, cameras, retry]);
   useEffect(() => {
     runtime.current?.select(selectedId);
-  }, [scope, selectedId]);
+  }, [scope, selectedId, retry]);
   useLayoutEffect(() => {
     if (!error) runtime.current?.resize();
     const previous = unavailableFocus.current;
@@ -916,7 +918,7 @@ export function CampusScene({
         ref={labels}
         className="campus-scene-labels"
         aria-hidden="true"
-        data-unavailable={error || undefined}
+        data-unavailable={!!error || undefined}
       >
         {campusChildren(scope.id).map((child) => (
           <span
@@ -930,23 +932,31 @@ export function CampusScene({
         ))}
       </div>
       {error && (
-        <p
-          role="status"
-          ref={unavailableStatus}
-          tabIndex={-1}
-          className="campus-render-status"
-        >
-          三维场景暂不可用，可继续通过资源栏查看和进入空间。
-        </p>
+        <div className="campus-render-status">
+          <p role="status" ref={unavailableStatus} tabIndex={-1}>
+            三维场景暂不可用，可继续通过资源栏查看和进入空间。
+          </p>
+          {error === "startup" && (
+            <button
+              onClick={() => {
+                unavailableFocus.current = overviewButton.current;
+                setRetry((attempt) => attempt + 1);
+              }}
+            >
+              重新加载场景
+            </button>
+          )}
+        </div>
       )}
       <div
         ref={cameraTools}
-        hidden={error}
+        hidden={!!error}
         className="campus-camera"
         role="group"
         aria-label="空间视角"
       >
         <button
+          ref={overviewButton}
           aria-pressed={activePreset === "overview"}
           onClick={() => runtime.current?.show("overview")}
         >

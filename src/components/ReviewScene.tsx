@@ -2196,6 +2196,7 @@ export function ReviewScene({
       active.restoreRecoveryPose(recoveryPose.current);
       recoveryPose.current = null;
     } else if (startupView.current?.key === presentationKey(active.state)) {
+      active.taskReturnView = null;
       active.view(startupView.current.view, startupView.current.focus);
     }
     startupView.current = null;
@@ -2212,16 +2213,23 @@ export function ReviewScene({
     onTakeover();
     setOrbit(false);
     const framePair = next === "top" && !!comparison;
-    if (engine.current) engine.current.view(next, framePair);
-    else {
+    if (
+      engine.current &&
+      (!error ||
+        (recoveryPose.current?.key === presentationKey(state) &&
+          !(state.level === "room" && taskReturn)))
+    ) {
+      engine.current.view(next, framePair);
+      setView(engine.current.currentView);
+    } else {
       recoveryPose.current = null;
       startupView.current = {
         key: presentationKey(state),
         view: next,
         focus: framePair,
       };
+      setView(next);
     }
-    setView(engine.current?.currentView ?? next);
     if (framePair && matchMedia("(max-width: 600px)").matches)
       host.current
         ?.closest(".study-stage")
@@ -3902,6 +3910,7 @@ export function ReviewScene({
           >
             <button
               onClick={onFocus}
+              disabled={!!error}
               aria-label="聚焦选择"
               title="聚焦所选对象（F）"
             >

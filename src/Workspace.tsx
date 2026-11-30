@@ -973,6 +973,11 @@ export function Workspace() {
   const [revision, setRevision] = useState(0);
   const [phase, setPhase] = useState<PresentationPhase>("closed");
   const [sceneError, setSceneError] = useState("");
+  const [interruptedReturn, setInterruptedReturn] = useState<{
+    selected: string;
+    layer: typeof layer;
+    camera: TaskViewMemory | null;
+  } | null>(null);
   const [feedback, setFeedback] = useState<SceneFeedback | null>(null);
   const latestFeedback = useRef(feedback);
   latestFeedback.current = feedback;
@@ -2512,6 +2517,9 @@ export function Workspace() {
       ? feedback
       : null;
   const ready = !!currentFeedback?.settled;
+  const roomListAvailable = state.level === "room" && (ready || !!sceneError);
+  const canReturnToList =
+    ready || (!!sceneError && !review.pendingId && !review.pendingEndpoint);
   const roomListReturnStatus = returningToRoomList
     ? state.level === "room"
       ? "正在切回机房视角"
@@ -2528,10 +2536,10 @@ export function Workspace() {
     : null;
   useEffect(() => {
     if (!returningToRoomList || review.pendingId) return;
-    if (state.level === "room" && !ready) return;
+    if (state.level === "room" && !roomListAvailable) return;
     setRoomSearchReturn(null);
     setAlarmReturn(null);
-  }, [returningToRoomList, review.pendingId, state.level, ready]);
+  }, [returningToRoomList, review.pendingId, state.level, roomListAvailable]);
   // 已在本柜安装位时，可以接着打开该设备，镜头直接过渡到检视台。
   const openMountedDeviceReady =
     state.level === "rack" &&
@@ -2868,11 +2876,11 @@ export function Workspace() {
     state.deviceId,
   ]);
   useEffect(() => {
-    if (powerOverviewReturning && state.level === "room" && ready) {
+    if (powerOverviewReturning && roomListAvailable) {
       setPowerOverviewReturning(false);
       setPowerOverviewVisit(null);
     }
-  }, [powerOverviewReturning, ready, state.level]);
+  }, [powerOverviewReturning, roomListAvailable]);
   useEffect(() => {
     if (
       smokeVisit &&
@@ -3183,25 +3191,19 @@ export function Workspace() {
   ]);
 
   useEffect(() => {
-    if (!comparisonVisit || state.level !== "room" || !ready) return;
+    if (!comparisonVisit || !roomListAvailable) return;
     // 归位时可以展开另一柜，等镜头到位后再同步三维选择。
     if (comparisonReturnSelection && selected !== comparisonReturnSelection)
       control({ type: "pick", id: comparisonReturnSelection });
     setComparisonVisit(null);
     setComparisonReturnSelection(null);
-  }, [
-    comparisonVisit,
-    comparisonReturnSelection,
-    state.level,
-    ready,
-    selected,
-  ]);
+  }, [comparisonVisit, comparisonReturnSelection, roomListAvailable, selected]);
   useEffect(() => {
-    if (networkMapReturning && state.level === "room" && ready) {
+    if (networkMapReturning && roomListAvailable) {
       setNetworkMapReturning(false);
       setNetworkMapVisit(null);
     }
-  }, [networkMapReturning, ready, state.level]);
+  }, [networkMapReturning, roomListAvailable]);
   useEffect(() => {
     if (
       !networkMapReturning &&
@@ -5596,13 +5598,18 @@ export function Workspace() {
     if (
       inletReturning &&
       !review.pendingId &&
-      (state.level !== "room" || ready)
+      (state.level !== "room" || roomListAvailable)
     ) {
       setInletInspection(null);
       setInletReturn(null);
     }
-  }, [inletReturning, ready, state.level, review.pendingId]);
+  }, [inletReturning, roomListAvailable, state.level, review.pendingId]);
   useEffect(() => {
+    if (sceneError) {
+      if (review.pendingId === "room-01" && !review.pendingTour)
+        control({ type: "return-room-without-renderer" });
+      return;
+    }
     if (
       (review.pendingId || review.pendingEndpoint) &&
       (feedback?.settled ||
@@ -5618,6 +5625,8 @@ export function Workspace() {
     feedback,
     state,
     returningToRoomList,
+    sceneError,
+    review.pendingTour,
   ]);
   useEffect(() => {
     if (!state.playing) return;
@@ -5656,6 +5665,7 @@ export function Workspace() {
     }
   };
   const focusSceneSelection = () => {
+    if (sceneError) return;
     if (!openSceneListDevice(selected)) focus(selected, { showDetails: false });
   };
   const focusFromKeyboard = useEffectEvent(focusSceneSelection);
@@ -6674,7 +6684,7 @@ export function Workspace() {
       label: powerOverviewVisit.feeder
         ? `← 返回配电出线 ${pduById(powerLinkById(powerOverviewVisit.feeder.linkId)!.pduId)!.sourcePort}`
         : "← 返回机房功耗对照",
-      disabled: !ready || powerOverviewReturning,
+      disabled: !canReturnToList || powerOverviewReturning,
       onReturn: returnPowerOverview,
       end: {
         label: "结束功耗对照往返",
@@ -6690,7 +6700,7 @@ export function Workspace() {
       label: originalNetworkLink
         ? `← 返回 ${deviceById(originalNetworkLink.source)!.name} · 接入 ${switchRole(originalNetworkLink.target)}`
         : "← 返回机房接入图",
-      disabled: !ready || networkMapReturning,
+      disabled: !canReturnToList || networkMapReturning,
       onReturn: returnNetworkMap,
     });
   }
@@ -6716,7 +6726,10 @@ export function Workspace() {
       label: activeInletAirflowVisit?.evidence
         ? "← 返回切片估计依据"
         : "← 返回机房进风对照",
-      disabled: !ready || inletReturning || inletAirflowReturning,
+      disabled:
+        !(activeInletAirflowVisit ? ready : canReturnToList) ||
+        inletReturning ||
+        inletAirflowReturning,
       escapeReturns: true,
       onReturn: activeInletAirflowVisit
         ? returnInletAirflow
@@ -6739,7 +6752,7 @@ export function Workspace() {
       roomPath: true,
       group: "机房空间核查往返",
       label: `← ${spaceVisit ? `机房 · ${spaceRangeLabel(comparisonVisit.range)}` : roomRangeName}`,
-      disabled: !ready || spaceReturning,
+      disabled: !canReturnToList || spaceReturning,
       onReturn: () => {
         if (review.pendingId || review.pendingEndpoint) return;
         const origin = comparisonVisit;
@@ -6778,7 +6791,7 @@ export function Workspace() {
       roomPath: true,
       group: "告警排查往返",
       label: `← 返回告警列表 · ${deviceById(activeAlarmVisit.id)?.name}`,
-      disabled: !ready,
+      disabled: !canReturnToList,
       escapeReturns: true,
       onReturn: () => {
         if (review.pendingId || review.pendingEndpoint) return;
@@ -6999,6 +7012,55 @@ export function Workspace() {
     workspaceEntry.id === "overview" &&
     entity.kind === "rack" &&
     !review.analysis;
+  const taskReturn =
+    (returningFromAirflow && airflowOrigin) ||
+    (layoutReturning && layoutVisit?.origin) ||
+    registerReturn ||
+    aisleReturn ||
+    alarmReturn ||
+    (portReturning && portVisit) ||
+    (networkMapReturning && networkMapVisit) ||
+    (comparisonReturning && comparisonVisit) ||
+    (smokeReturning && smokeVisit) ||
+    environmentReturn ||
+    probeRosterReturn ||
+    roomSearchReturn ||
+    (powerOverviewReturning && powerOverviewVisit) ||
+    (rackDeviceVisit?.returning && rackDeviceVisit) ||
+    inletReturn ||
+    (inletAirflowReturning && inletAirflowVisit) ||
+    blankingRestore ||
+    (peakReturning && peakVisit) ||
+    (sourceReturning && sourceVisit) ||
+    spaceRestore ||
+    (spaceReturning && spaceVisit) ||
+    (grilleReturning && grilleVisit) ||
+    (coolingReturning && coolingVisit) ||
+    null;
+  useEffect(() => {
+    if (sceneError && returningToRoomList) {
+      // 名单已能独立浏览，出发镜头留给同一任务的下一次三维重建。
+      setInterruptedReturn(
+        (current) =>
+          current ?? { selected, layer, camera: taskReturn?.camera ?? null },
+      );
+    } else if (
+      interruptedReturn &&
+      (ready ||
+        interruptedReturn.selected !== selected ||
+        interruptedReturn.layer !== layer)
+    ) {
+      setInterruptedReturn(null);
+    }
+  }, [
+    sceneError,
+    returningToRoomList,
+    selected,
+    layer,
+    taskReturn,
+    ready,
+    interruptedReturn,
+  ]);
   const scenePath = getPath(state);
   const upperPath = campusScope
     ? campusPath(campusScope)
@@ -8306,32 +8368,7 @@ export function Workspace() {
           <ReviewScene
             suspended={!!campusScope}
             captureTaskView={captureTaskView}
-            taskReturn={
-              (returningFromAirflow && airflowOrigin) ||
-              (layoutReturning && layoutVisit?.origin) ||
-              registerReturn ||
-              aisleReturn ||
-              alarmReturn ||
-              (portReturning && portVisit) ||
-              (networkMapReturning && networkMapVisit) ||
-              (comparisonReturning && comparisonVisit) ||
-              (smokeReturning && smokeVisit) ||
-              environmentReturn ||
-              probeRosterReturn ||
-              roomSearchReturn ||
-              (powerOverviewReturning && powerOverviewVisit) ||
-              (rackDeviceVisit?.returning && rackDeviceVisit) ||
-              inletReturn ||
-              (inletAirflowReturning && inletAirflowVisit) ||
-              blankingRestore ||
-              (peakReturning && peakVisit) ||
-              (sourceReturning && sourceVisit) ||
-              spaceRestore ||
-              (spaceReturning && spaceVisit) ||
-              (grilleReturning && grilleVisit) ||
-              (coolingReturning && coolingVisit) ||
-              null
-            }
+            taskReturn={taskReturn ?? interruptedReturn}
             rangeViewCommand={rangeViewCommand}
             onRangeViewChange={(side, segmentId) => {
               setRangeView(side);
@@ -8621,7 +8658,11 @@ export function Workspace() {
             }}
             onFocus={focusSceneSelection}
             onPhase={setPhase}
-            error={sceneError}
+            error={
+              sceneError && interruptedReturn
+                ? `设备归位已中断，可继续浏览机房和上层空间。${sceneError}`
+                : sceneError
+            }
             onError={setSceneError}
             onFeedback={setFeedback}
             shotRevision={revision}

@@ -94,6 +94,7 @@ export type ReviewAction =
   | { type: "shot"; shot: ReviewShot }
   | { type: "analysis"; value: boolean }
   | { type: "navigation-ready"; key: string }
+  | { type: "return-room-without-renderer" }
   | { type: "room-airflow" | "room-inlet"; id: string }
   | { type: "return-analysis-scope"; id: string; level: "room" | "rack" }
   | { type: "return-input-scope"; id: string; level: "room" | "rack" }
@@ -145,6 +146,27 @@ export function reviewTransition(
     return action.key === presentationKey(state.scene)
       ? startTour(state)
       : state;
+  }
+  if (action.type === "return-room-without-renderer") {
+    if (
+      state.pendingId !== "room-01" ||
+      state.pendingEndpoint ||
+      state.pendingTour
+    )
+      return state;
+    // 三维中断后只交还机房浏览；重新创建的场景从收起状态开始。
+    return {
+      ...state,
+      pendingId: null,
+      scene: {
+        ...transition(state.scene, {
+          type: "navigate",
+          level: "room",
+          id: "room-01",
+        }),
+        selected: state.selectedId,
+      },
+    };
   }
   if (
     action.type === "tour-restart" ||
