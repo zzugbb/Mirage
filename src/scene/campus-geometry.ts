@@ -5,6 +5,7 @@ import {
   loadingVehiclePose,
   campusChildren,
   campusFloorPlan,
+  campusFreightLift,
   campusSitePlan,
   type CampusNode,
   type SpacePoint,
@@ -26,6 +27,7 @@ import roomDefinition from "../../assets/public/scenes/room-01.json" with { type
 
 type EquipmentAccess = NonNullable<ReturnType<typeof campusEquipmentAccess>>;
 type EquipmentGate = EquipmentAccess["gate"];
+type FreightLift = NonNullable<ReturnType<typeof campusFreightLift>>;
 type SiteEquipmentAccess = NonNullable<
   NonNullable<ReturnType<typeof campusSitePlan>>["equipmentAccess"]
 >;
@@ -1859,7 +1861,7 @@ function exposedFloorStructure(
   level: THREE.Group,
   width: number,
   depth: number,
-  stair?: FloorStair,
+  openings: FloorOpening[],
   front?: FloorFront,
 ) {
   // 分层图显示楼板截面和外围框架的断面。
@@ -1873,7 +1875,7 @@ function exposedFloorStructure(
     -0.015 - thickness / 2,
     thickness,
     "#858b8b",
-    stair,
+    openings,
     front,
     finish,
   );
@@ -2004,6 +2006,7 @@ type FloorArea = NonNullable<
 >["areas"][number];
 type FloorEquipment = FloorArea["equipment"][number];
 type FloorFront = { edge: number; group: THREE.Group };
+type FloorOpening = { left: number; right: number; near: number; far: number };
 
 function stairOpening({ center: [x, z], width, depth }: FloorStair) {
   return {
@@ -2014,6 +2017,20 @@ function stairOpening({ center: [x, z], width, depth }: FloorStair) {
   };
 }
 
+function freightOpening(lift: FreightLift): FloorOpening {
+  const {
+    center: [x, z],
+    width,
+    depth,
+  } = lift.shaft;
+  return {
+    left: x - width / 2 + lift.wall,
+    right: x + width / 2 - lift.wall,
+    near: z - depth / 2 + lift.wall,
+    far: z + depth / 2 - 0.06,
+  };
+}
+
 function floorDeck(
   parent: THREE.Group,
   width: number,
@@ -2021,7 +2038,7 @@ function floorDeck(
   y: number,
   thickness: number,
   color: string,
-  stair?: FloorStair,
+  openings: FloorOpening[],
   front?: FloorFront,
   finish?: Parameters<typeof box>[4],
   topFinish?: THREE.MeshStandardMaterialParameters,
@@ -2056,15 +2073,26 @@ function floorDeck(
   };
   const edge = front?.edge ?? depth / 2;
   if (front) place(-width / 2, width / 2, edge, depth / 2, front.group);
-  if (!stair) {
-    place(-width / 2, width / 2, -depth / 2, edge);
-    return;
+  const cuts = [
+    ...new Set([
+      -depth / 2,
+      edge,
+      ...openings.flatMap(({ near, far }) => [near, far]),
+    ]),
+  ].sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const from = cuts[i - 1];
+    const to = cuts[i];
+    const gaps = openings
+      .filter(({ near, far }) => from >= near && to <= far)
+      .sort((a, b) => a.left - b.left);
+    let left = -width / 2;
+    for (const gap of gaps) {
+      if (gap.left > left) place(left, gap.left, from, to);
+      left = Math.max(left, gap.right);
+    }
+    if (left < width / 2) place(left, width / 2, from, to);
   }
-  const { left, right, near, far } = stairOpening(stair);
-  place(-width / 2, width / 2, -depth / 2, near);
-  place(-width / 2, width / 2, far, edge);
-  place(-width / 2, left, near, far);
-  place(right, width / 2, near, far);
 }
 
 const stairRailColor = "#5c6c6d";
@@ -2458,6 +2486,26 @@ function floorDoorLight(
   return body;
 }
 
+function floorPassageTile(
+  parent: THREE.Group,
+  left: number,
+  right: number,
+  from: number,
+  to: number,
+  finish: ReturnType<typeof floorFinishes>,
+  color = floorRouteColor,
+) {
+  const floor = box(
+    parent,
+    [right - left, 0.018, from - to],
+    [(left + right) / 2, corridorFinishHeight - 0.009, (from + to) / 2],
+    color,
+    finish,
+  );
+  floorSurfaceUV(floor);
+  return floor;
+}
+
 function floorEquipmentRoute(
   plan: THREE.Group,
   access: EquipmentAccess,
@@ -2484,17 +2532,7 @@ function floorEquipmentRoute(
     from: number,
     to: number,
     color = floorRouteColor,
-  ) => {
-    const floor = box(
-      passage,
-      [right - left, 0.018, from - to],
-      [(left + right) / 2, corridorFinishHeight - 0.009, (from + to) / 2],
-      color,
-      finish,
-    );
-    floorSurfaceUV(floor);
-    return floor;
-  };
+  ) => floorPassageTile(passage, left, right, from, to, finish, color);
   // 收货区的暂放面与通行带齐平拼接，通行色贯穿两个转角。
   piece(x - half, x + half, entry, crossingNear).name = "floor-equipment-entry";
   piece(x + half, corridorRight, near, crossingNear, floorFinishColor).name =
@@ -2542,6 +2580,228 @@ function floorEquipmentRoute(
     [1.85, 0.41],
     "ground",
   );
+}
+
+function floorFreightLift(
+  plan: THREE.Group,
+  lift: FreightLift,
+  cargo: EquipmentAccess,
+  upper: boolean,
+  finish: ReturnType<typeof floorFinishes>,
+) {
+  const { shaft, wall, door, car } = lift;
+  const {
+    center: [x, z],
+    width,
+    depth,
+  } = shaft;
+  const rear = z - depth / 2;
+  const front = z + depth / 2;
+  const carBack = front - car.depth;
+  const base = corridorFinishHeight;
+  const shaftHeight = upper ? car.height + 0.44 : lift.rise - 0.06;
+  const station = new THREE.Group();
+  station.name = "floor-freight-lift";
+  station.position.set(x, base, front);
+  plan.add(station);
+
+  const solids: THREE.Mesh[] = [];
+  const shell = "#899397";
+  for (const side of [-1, 1])
+    solids.push(
+      box(
+        station,
+        [wall, shaftHeight, depth],
+        [(side * (width - wall)) / 2, shaftHeight / 2, (rear - front) / 2],
+        shell,
+      ),
+    );
+  solids.push(
+    box(
+      station,
+      [width - 2 * wall, shaftHeight, wall],
+      [0, shaftHeight / 2, rear - front + wall / 2],
+      shell,
+    ),
+  );
+  const shoulder = (width - door.width) / 2;
+  for (const side of [-1, 1]) {
+    solids.push(
+      box(
+        station,
+        [shoulder, door.height, wall],
+        [(side * (door.width + shoulder)) / 2, door.height / 2, -wall / 2],
+        "#727f82",
+      ),
+    );
+    solids.push(
+      box(
+        station,
+        [0.058, door.height, 0.07],
+        [side * (door.width / 2 + 0.029), door.height / 2, 0.017],
+        "#52676e",
+      ),
+    );
+  }
+  const lintel = box(
+    station,
+    [width, 0.35, wall],
+    [0, door.height + 0.175, -wall / 2],
+    "#65777b",
+  );
+  lintel.name = "freight-lift-head";
+  solids.push(lintel);
+  const sill = box(
+    station,
+    [door.width, 0.022, 0.145],
+    [0, -0.011, -0.0375],
+    floorRouteColor,
+    finish,
+  );
+  sill.name = "freight-lift-sill";
+  floorSurfaceUV(sill);
+  solids.push(sill);
+  solids.push(
+    floorPlaque(
+      station,
+      "freight-lift-sign",
+      upper ? "货梯 · 02" : "货梯 · 01",
+      [0, door.height + 0.195, 0.014],
+      [1.42, 0.22],
+      "wall",
+    ),
+  );
+  box(
+    station,
+    [0.11, 0.24, 0.035],
+    [door.width / 2 + 0.19, 1.14, 0.021],
+    "#536569",
+  );
+  box(
+    station,
+    [0.031, 0.039, 0.012],
+    [door.width / 2 + 0.19, 1.14, 0.043],
+    "#96acac",
+  );
+
+  if (upper) {
+    const doors = new THREE.Group();
+    doors.name = "freight-lift-landing-doors";
+    station.add(doors);
+    for (const side of [-1, 1])
+      solids.push(
+        box(
+          doors,
+          [door.width / 2 - 0.01, door.height - 0.016, 0.066],
+          [(side * door.width) / 4, door.height / 2, -0.076],
+          "#a1aaab",
+          { roughness: 0.5, metalness: 0.16 },
+        ),
+      );
+  } else {
+    const cabin = new THREE.Group();
+    cabin.name = "freight-lift-car";
+    cabin.position.z = carBack - front;
+    station.add(cabin);
+    const carFinish = "#a8aeaa";
+    const deck = box(
+      cabin,
+      [car.width, 0.064, car.depth],
+      [0, -0.032, car.depth / 2],
+      floorRouteColor,
+      finish,
+    );
+    deck.name = "freight-lift-car-deck";
+    floorSurfaceUV(deck);
+    solids.push(deck);
+    solids.push(
+      box(
+        cabin,
+        [car.width + 0.09, car.height, 0.052],
+        [0, car.height / 2, -0.026],
+        carFinish,
+      ),
+    );
+    for (const side of [-1, 1]) {
+      solids.push(
+        box(
+          cabin,
+          [0.046, car.height, car.depth],
+          [(side * (car.width + 0.046)) / 2, car.height / 2, car.depth / 2],
+          carFinish,
+        ),
+      );
+      box(
+        cabin,
+        [0.038, 0.085, car.depth - 0.22],
+        [side * (car.width / 2 - 0.017), 0.32, car.depth / 2],
+        "#767f80",
+      );
+    }
+    solids.push(
+      box(
+        cabin,
+        [car.width + 0.09, 0.09, car.depth],
+        [0, car.height + 0.045, car.depth / 2],
+        "#8d999b",
+      ),
+    );
+    box(
+      cabin,
+      [0.89, 0.018, 0.19],
+      [0, car.height - 0.009, car.depth * 0.48],
+      "#d7e1d5",
+    ).material.emissive.set("#727a6f");
+  }
+  if (!upper) {
+    const turnZ = cargo.staging.center[1];
+    const half = lift.routeWidth / 2;
+    const gateEdge = cargo.gate.point[0] - cargo.gate.width / 2;
+    floorPassageTile(
+      plan,
+      x - half,
+      x + half,
+      turnZ + half,
+      front + 0.035,
+      finish,
+    ).name = "freight-lift-lower-approach";
+    floorPassageTile(
+      plan,
+      x + half,
+      gateEdge,
+      turnZ + half,
+      turnZ - half,
+      finish,
+    ).name = "freight-lift-lower-connection";
+  } else {
+    const { routeWidth, upperTurnZ, upperSpineX, upperCorridorEdge } = lift;
+    const half = routeWidth / 2;
+    floorPassageTile(
+      plan,
+      x - half,
+      x + half,
+      upperTurnZ + half,
+      front + 0.035,
+      finish,
+    ).name = "freight-lift-upper-approach";
+    floorPassageTile(
+      plan,
+      x + half,
+      upperSpineX - half,
+      upperTurnZ + half,
+      upperTurnZ - half,
+      finish,
+    ).name = "freight-lift-upper-connection";
+    floorPassageTile(
+      plan,
+      upperSpineX - half,
+      upperSpineX + half,
+      upperTurnZ + half,
+      upperCorridorEdge,
+      finish,
+    ).name = "freight-lift-upper-corridor";
+  }
+  return solids;
 }
 
 function floorPlaque(
@@ -3298,7 +3558,7 @@ function floorCabinet(
 
 function floorDoor(
   group: THREE.Group,
-  { x, z, width }: FloorArea["doorway"],
+  { x, z, width, height }: FloorArea["doorway"],
   room: boolean,
   finish: ReturnType<typeof floorFinishes>,
 ) {
@@ -3318,7 +3578,6 @@ function floorDoor(
   );
   sill.name = "floor-door-sill";
   floorSurfaceUV(sill);
-  const height = supportDoorHeight;
   const frame = "#607779";
   for (const side of [-1, 1])
     box(
@@ -3350,8 +3609,6 @@ function floorDoor(
     metalness: 0.27,
   });
 }
-
-const supportDoorHeight = 2.3;
 
 function floorApproach(
   plan: THREE.Group,
@@ -3563,6 +3820,9 @@ export function createCampusGeometry(
   const floorFinish = floorPlan && floorFinishes();
   const wallContact = floorPlan && floorContactFinish();
   const upstairs = scope.kind === "floor" && scope.origin[1] > 0;
+  const lift = scope.parent ? campusFreightLift(scope.parent) : null;
+  const openings = upstairs && floorPlan ? [stairOpening(floorPlan.stair)] : [];
+  if (upstairs && lift) openings.push(freightOpening(lift));
   const front =
     partOfBuilding && upstairs
       ? {
@@ -3623,15 +3883,7 @@ export function createCampusGeometry(
     siteGround.map.wrapS = siteGround.map.wrapT = THREE.RepeatWrapping;
   if (!partOfBuilding) {
     if (floorPlan) {
-      floorDeck(
-        plan,
-        width,
-        depth,
-        -0.2,
-        0.3,
-        "#81878a",
-        upstairs ? floorPlan.stair : undefined,
-      );
+      floorDeck(plan, width, depth, -0.2, 0.3, "#81878a", openings);
     } else {
       const slab = box(
         plan,
@@ -3684,7 +3936,7 @@ export function createCampusGeometry(
       -0.0255,
       0.075,
       "#838a8c",
-      upstairs ? floorPlan.stair : undefined,
+      openings,
       front,
       floorConcreteFinish(),
       { ...floorFinish!, color: floorFinishColor },
@@ -3747,6 +3999,16 @@ export function createCampusGeometry(
         ),
       );
     }
+    if (lift && equipmentAccess)
+      labelObstacles.push(
+        ...floorFreightLift(
+          plan,
+          lift,
+          equipmentAccess,
+          upstairs,
+          floorFinish!,
+        ),
+      );
     labelObstacles.push(
       floorPlaque(
         plan,
@@ -3824,13 +4086,7 @@ export function createCampusGeometry(
         floorStairLanding = floor.stairLanding;
         group.add(floor.plan);
         labelObstacles.push(...floor.labelObstacles);
-        exposedFloorStructure(
-          group,
-          w,
-          d,
-          child.origin[1] > 0 ? campusFloorPlan(child.id)?.stair : undefined,
-          floorFront,
-        );
+        exposedFloorStructure(group, w, d, floor.openings, floorFront);
         pick = box(group, [w, 0.58, d], [0, -0.24, 0], "#6ec9d1");
       } else {
         contactShadow(group, shadow, w + 2.2, d + 2.3, [0.32, 0.006, -0.28]);
@@ -3974,8 +4230,8 @@ export function createCampusGeometry(
         const wallDepth = room ? roomWallThickness : 0.19;
         const openingTop = room
           ? entranceOpening.top
-          : floorFinishHeight + supportDoorHeight;
-        const wallTop = room ? 3.12 : 2.69;
+          : floorFinishHeight + doorway.height;
+        const wallTop = room ? 3.12 : Math.max(2.69, openingTop + 0.13);
         if (room) {
           floorGrilleBands(group);
           // 预览的灯位与机房有别，分别按墙面朝向校准收边的呈色。
@@ -4256,6 +4512,7 @@ export function createCampusGeometry(
     arrangeFloors,
     front,
     stairLanding,
+    openings,
     powerRoute,
   };
 }

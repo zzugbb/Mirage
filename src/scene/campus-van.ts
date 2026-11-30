@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { campusSitePlan, SpacePoint } from "../campus-layout.ts";
@@ -19,8 +20,8 @@ export function buildCampusVan(
   const sill = 0.45;
   const rise = Math.asin((sill - radius) / arch);
   const axleX = [0, front - 0.91];
-  const windshieldTop = [front - 1.61, height - 0.105] as const;
-  const windshieldBottom = [front - 0.91, 1.27] as const;
+  const windshieldTop = [front - 1.53, height - 0.105] as const;
+  const windshieldBottom = [front - 0.69, 1.24] as const;
 
   const taper = (x: number, y: number) =>
     0.105 * THREE.MathUtils.smoothstep(y, 1.43, height) +
@@ -213,12 +214,13 @@ export function buildCampusVan(
       trim,
     );
 
-  part(
-    "campus-van-front-bumper",
-    [0.14, 0.18, 1.75],
-    [front - 0.072, 0.54, 0],
+  const bumper = new THREE.Mesh(
+    new RoundedBoxGeometry(0.163, 0.184, 1.746, 3, 0.062),
     trim,
   );
+  bumper.name = "campus-van-front-bumper";
+  bumper.position.set(front - 0.082, 0.535, 0);
+  vehicle.add(bumper);
   part(
     "campus-van-rear-step",
     [0.14, 0.13, 1.67],
@@ -250,7 +252,7 @@ export function buildCampusVan(
     .lineTo(front - 2.44, height - 0.21)
     .lineTo(front - 1.72, height - 0.21)
     .lineTo(front - 1.61, height - 0.252)
-    .lineTo(front - 1.21, 1.39)
+    .lineTo(front - 1.13, 1.39)
     .lineTo(front - 1.32, 1.34)
     .closePath();
 
@@ -269,6 +271,8 @@ export function buildCampusVan(
   );
   const rimGeometry = new THREE.CylinderGeometry(0.174, 0.174, 0.018, 22);
   const hubGeometry = new THREE.CylinderGeometry(0.072, 0.072, 0.021, 16);
+  const rimLip = new THREE.TorusGeometry(0.159, 0.012, 8, 24);
+  const rimVent = new THREE.CylinderGeometry(0.026, 0.026, 0.005, 12);
   for (const side of [-1, 1]) {
     const pane = new THREE.ShapeGeometry(sideGlass);
     const windowGeometry = new TessellateModifier(0.12, 5).modify(pane);
@@ -301,6 +305,14 @@ export function buildCampusVan(
       );
       seam(name, points, trim);
     }
+    seam(
+      "campus-van-sliding-door-rail",
+      [
+        sideFace(rear + 0.39, 1.32, side, 0.043),
+        sideFace(front - 2.56, 1.32, side, 0.043),
+      ],
+      trim,
+    );
     const handle = front - 2.36;
     part(
       "campus-van-side-handle",
@@ -369,6 +381,20 @@ export function buildCampusVan(
       rim.rotation.x = wheel.rotation.x;
       rim.position.set(x, radius, side * (half - 0.025));
       vehicle.add(rim);
+      const lip = new THREE.Mesh(rimLip, steel);
+      lip.position.set(x, radius, side * (half - 0.019));
+      vehicle.add(lip);
+      for (let i = 0; i < 5; i++) {
+        const angle = (i * 2 * Math.PI) / 5;
+        const vent = new THREE.Mesh(rimVent, trim);
+        vent.rotation.x = wheel.rotation.x;
+        vent.position.set(
+          x + Math.cos(angle) * 0.113,
+          radius + Math.sin(angle) * 0.113,
+          side * (half - 0.013),
+        );
+        vehicle.add(vent);
+      }
       const hub = new THREE.Mesh(hubGeometry, trim);
       hub.rotation.x = wheel.rotation.x;
       hub.position.set(x, radius, side * (half - 0.014));

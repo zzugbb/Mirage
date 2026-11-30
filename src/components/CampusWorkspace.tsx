@@ -5,6 +5,7 @@ import {
   campusCoverage,
   campusEquipmentAccess,
   campusFloorPlan,
+  campusFreightLift,
   campusPath,
   campusPosition,
   campusRoomId,
@@ -250,6 +251,9 @@ export function CampusWorkspace({
       equipmentAccess.roomId,
       "outdoor-yard",
     ].includes(target.id);
+  const freightLift = campusFreightLift(
+    scope.kind === "building" ? scope.id : (scope.parent ?? ""),
+  );
   const outdoor = sitePlan?.zones.find(({ id }) => id === target.id);
   const passageKey = `passage:${target.id}`;
   const floorChildren =
@@ -365,7 +369,7 @@ export function CampusWorkspace({
           <h1 id="campus-stage-title">{scope.name}</h1>
           <span>
             {scope.kind === "building"
-              ? "左侧楼梯经平台连接 01、02 层"
+              ? "左侧楼梯和货梯连接 01、02 层"
               : "原创样板 · 米制坐标"}
           </span>
         </div>
@@ -448,7 +452,8 @@ export function CampusWorkspace({
               <p>{floorArea.equipment.map(({ name }) => name).join(" · ")}</p>
               {floorArea.serviceAisle && (
                 <p>
-                  从门口经 UPS 与电池柜之间到柜前，再沿低压配电柜外侧到巡检台。
+                  货梯经左侧通道接后走廊。进门后，经 UPS
+                  与电池柜之间到柜前和巡检台。
                 </p>
               )}
             </section>
@@ -510,6 +515,10 @@ export function CampusWorkspace({
                       <dd>经公共通道，按用途送至各区</dd>
                     </div>
                     <div>
+                      <dt>上楼</dt>
+                      <dd>共用收货区 → 货梯 → 02 层</dd>
+                    </div>
+                    <div>
                       <dt>巡检</dt>
                       <dd>后走廊 → 机房与运维支持区</dd>
                     </div>
@@ -517,7 +526,13 @@ export function CampusWorkspace({
                 )}
               </section>
             )}
-          {(sitePlan || floorArea || showEquipmentAccess) && (
+          {freightLift?.upperFloorId === target.id && (
+            <section className="campus-access">
+              <h3>二层货运</h3>
+              <p>货梯经左侧通道接后走廊，再进入供配电辅助区。</p>
+            </section>
+          )}
+          {(sitePlan || floorArea || showEquipmentAccess || freightLift) && (
             <details
               ref={passageDefinition}
               className="campus-definition campus-passage-definition"
@@ -596,6 +611,25 @@ export function CampusWorkspace({
                         <dd>{floorArea.doorway.width.toFixed(2)} m</dd>
                       </div>
                     )}
+                  </>
+                )}
+                {freightLift && (
+                  <>
+                    <div>
+                      <dt>货梯门净宽 × 净高</dt>
+                      <dd>
+                        {freightLift.door.width.toFixed(2)} ×{" "}
+                        {freightLift.door.height.toFixed(2)} m
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>轿厢净宽 × 深 × 高</dt>
+                      <dd>
+                        {freightLift.car.width.toFixed(2)} ×{" "}
+                        {freightLift.car.depth.toFixed(2)} ×{" "}
+                        {freightLift.car.height.toFixed(2)} m
+                      </dd>
+                    </div>
                   </>
                 )}
                 {equipmentAccess && showEquipmentAccess && (

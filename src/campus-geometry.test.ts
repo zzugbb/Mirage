@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   Box3,
+  Group,
   InstancedMesh,
   Mesh,
   MeshStandardMaterial,
@@ -15,6 +16,7 @@ import {
   campusChildren,
   campusEquipmentAccess,
   campusFloorPlan,
+  campusFreightLift,
   campusPosition,
   campusSitePlan,
 } from "./campus-layout.ts";
@@ -1077,6 +1079,58 @@ test("设备门正对的搬运带由服务路经场坪齐平接至门槛", () =>
   }
 });
 
+function assertCargoPath(
+  plan: Group,
+  surface: number,
+  load: NonNullable<ReturnType<typeof campusEquipmentAccess>>["load"],
+  points: readonly (readonly [number, number, number])[],
+) {
+  const { width, depth, height } = load;
+  const bounds: { name: string; box: Box3 }[] = [];
+  plan.traverseVisible((object) => {
+    if (!(object instanceof Mesh) || object.material.transparent) return;
+    const box = new Box3().setFromObject(object);
+    if (box.max.y > surface + 0.009 && box.min.y < surface + height)
+      bounds.push({ name: object.name, box });
+  });
+  // 逐段核对搬运包络，转角使用同一矩形原地试转。
+  const free = (x: number, z: number, angle: number) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const u = width / 2;
+    const v = depth / 2;
+    for (const { name, box } of bounds) {
+      const bx = (box.max.x + box.min.x) / 2 - x;
+      const bz = (box.max.z + box.min.z) / 2 - z;
+      const bw = (box.max.x - box.min.x) / 2;
+      const bd = (box.max.z - box.min.z) / 2;
+      const ac = Math.abs(c);
+      const as = Math.abs(s);
+      if (
+        Math.abs(bx) <= bw + u * ac + v * as &&
+        Math.abs(bz) <= bd + u * as + v * ac &&
+        Math.abs(bx * c + bz * s) <= u + bw * ac + bd * as &&
+        Math.abs(-bx * s + bz * c) <= v + bw * as + bd * ac
+      )
+        assert.fail(
+          `搬运包络在 ${x.toFixed(2)}, ${z.toFixed(2)} 与 ${name || "墙体"} 相交`,
+        );
+    }
+  };
+  for (let i = 1; i < points.length; i++) {
+    const [x, z, angle] = points[i - 1];
+    const [endX, endZ, endAngle] = points[i];
+    for (let step = 0; step <= 100; step++) {
+      const ratio = step / 100;
+      free(
+        x + (endX - x) * ratio,
+        z + (endZ - z) * ratio,
+        angle + (endAngle - angle) * ratio,
+      );
+    }
+  }
+}
+
 test("样板机柜从共用收货区转进公共通道，通过现有机房后门", () => {
   const access = campusEquipmentAccess("building-a")!;
   const floor = campusById(access.floorId)!;
@@ -1105,37 +1159,6 @@ test("样板机柜从共用收货区转进公共通道，通过现有机房后�
   assert.ok(rightJamb.min.x - doorLeaf.max.x > width);
   assert.ok(head.min.y - deck > height);
 
-  const bounds: { name: string; box: Box3 }[] = [];
-  plan.traverseVisible((object) => {
-    if (!(object instanceof Mesh) || object.material.transparent) return;
-    const box = new Box3().setFromObject(object);
-    if (box.max.y > deck + 0.009 && box.min.y < deck + height)
-      bounds.push({ name: object.name, box });
-  });
-  // 逐段核对搬运包络，转角使用同一矩形原地试转。
-  const free = (x: number, z: number, angle: number) => {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    const u = width / 2;
-    const v = depth / 2;
-    for (const { name, box } of bounds) {
-      const bx = (box.max.x + box.min.x) / 2 - x;
-      const bz = (box.max.z + box.min.z) / 2 - z;
-      const bw = (box.max.x - box.min.x) / 2;
-      const bd = (box.max.z - box.min.z) / 2;
-      const ac = Math.abs(c);
-      const as = Math.abs(s);
-      if (
-        Math.abs(bx) <= bw + u * ac + v * as &&
-        Math.abs(bz) <= bd + u * as + v * ac &&
-        Math.abs(bx * c + bz * s) <= u + bw * ac + bd * as &&
-        Math.abs(-bx * s + bz * c) <= v + bw * as + bd * ac
-      )
-        assert.fail(
-          `搬运包络在 ${x.toFixed(2)}, ${z.toFixed(2)} 与 ${name || "墙体"} 相交`,
-        );
-    }
-  };
   const [gateX, , entryZ] = access.gate.point;
   const [, stagingZ] = access.staging.center;
   const doorX = (rightJamb.min.x + doorLeaf.max.x) / 2;
@@ -1153,18 +1176,112 @@ test("样板机柜从共用收货区转进公共通道，通过现有机房后�
     [doorX, rearZ, 0],
     [doorX, roomArea.access.toZ + depth / 2 + 0.14, 0],
   ] as const;
-  for (let i = 1; i < points.length; i++) {
-    const [x, z, angle] = points[i - 1];
-    const [endX, endZ, endAngle] = points[i];
-    for (let step = 0; step <= 100; step++) {
-      const ratio = step / 100;
-      free(
-        x + (endX - x) * ratio,
-        z + (endZ - z) * ratio,
-        angle + (endAngle - angle) * ratio,
-      );
-    }
+  assertCargoPath(plan, deck, access.load, points);
+});
+
+test("货梯两层门位共用井道且楼板留洞，半剖与分层均能辨认", () => {
+  const building = campusById("building-a")!;
+  const lift = campusFreightLift(building.id)!;
+  const { plan, marks, arrangeFloors } = createCampusGeometry(
+    building,
+    campusChildren(building.id),
+  );
+  const [, upper] = marks;
+  const [x, z] = lift.shaft.center;
+  const lowerStation =
+    marks[0].pick.parent!.getObjectByName("floor-freight-lift")!;
+  const upperStation =
+    upper.pick.parent!.getObjectByName("floor-freight-lift")!;
+  assert.equal(lowerStation.position.x, upperStation.position.x);
+  assert.equal(lowerStation.position.z, upperStation.position.z);
+  assert.ok(lowerStation.getObjectByName("freight-lift-car-deck"));
+  assert.ok(upperStation.getObjectByName("freight-lift-landing-doors"));
+  for (const separated of [false, true]) {
+    arrangeFloors!(separated);
+    plan.updateMatrixWorld(true);
+    const deck = upper.pick.parent!.getObjectsByProperty("name", "floor-deck");
+    const probe = new Raycaster(
+      new Vector3(x, upperStation.getWorldPosition(new Vector3()).y + 0.1, z),
+      new Vector3(0, -1, 0),
+    );
+    assert.equal(probe.intersectObjects(deck, false).length, 0);
+    const side = x + lift.shaft.width / 2 + 0.1;
+    probe.ray.origin.x = side;
+    assert.ok(probe.intersectObjects(deck, false).length > 0);
+    const separation =
+      upperStation.getWorldPosition(new Vector3()).y -
+      lowerStation.getWorldPosition(new Vector3()).y;
+    assert.ok(Math.abs(separation - lift.rise - (separated ? 4.8 : 0)) < 1e-6);
   }
+});
+
+test("样板机柜可经共用收货区进货梯，出梯后通过二层供配电区门口", () => {
+  const lift = campusFreightLift("building-a")!;
+  const cargo = campusEquipmentAccess(lift.buildingId)!;
+  const ground = campusById(lift.lowerFloorId)!;
+  const upstairs = campusById(lift.upperFloorId)!;
+  const low = createCampusGeometry(ground, campusChildren(ground.id));
+  const high = createCampusGeometry(upstairs, campusChildren(upstairs.id));
+  const car = low.plan.getObjectByName("freight-lift-car-deck")!;
+  low.plan.getObjectByName("equipment-entrance-shutter")!.visible = false;
+  high.plan.getObjectByName("freight-lift-landing-doors")!.visible = false;
+  low.plan.updateMatrixWorld(true);
+  high.plan.updateMatrixWorld(true);
+  const carBounds = new Box3().setFromObject(car);
+  const surface = carBounds.max.y;
+  const head = new Box3().setFromObject(
+    low.plan.getObjectByName("freight-lift-head")!,
+  );
+  assert.ok(head.min.y - surface > lift.load.height);
+  assert.ok(
+    lift.car.width > lift.load.width && lift.car.depth > lift.load.depth,
+  );
+  assert.ok(lift.car.height > lift.load.height);
+  const [shaftX] = lift.shaft.center;
+  const carZ = carBounds.getCenter(new Vector3()).z;
+  const [gateX, , entryZ] = cargo.gate.point;
+  const [stageX, stageZ] = cargo.staging.center;
+  const turn = Math.PI / 2;
+  assertCargoPath(low.plan, surface, lift.load, [
+    [gateX, entryZ + 0.55, 0],
+    [gateX, stageZ, 0],
+    [gateX, stageZ, turn],
+    [stageX, stageZ, turn],
+    [shaftX, stageZ, turn],
+    [shaftX, stageZ, 0],
+    [shaftX, carZ, 0],
+  ]);
+
+  const { corridor, areas } = campusFloorPlan(upstairs.id)!;
+  const { access, equipment } = areas[0];
+  const [ups, battery] = equipment;
+  const target = high.marks[0].child;
+  const bankGap =
+    target.origin[0] +
+    (ups.center[0] + ups.width / 2 + battery.center[0] - battery.width / 2) / 2;
+  const { upperTurnZ, upperSpineX } = lift;
+  const rearZ = corridor.center[1];
+  assertCargoPath(
+    high.plan,
+    new Box3().setFromObject(high.marks[0].pick).max.y,
+    lift.load,
+    [
+      [shaftX, carZ, 0],
+      [shaftX, upperTurnZ, 0],
+      [shaftX, upperTurnZ, turn],
+      [upperSpineX, upperTurnZ, turn],
+      [upperSpineX, upperTurnZ, 0],
+      [upperSpineX, rearZ, 0],
+      [upperSpineX, rearZ, turn],
+      [access.x, rearZ, turn],
+      [access.x, rearZ, 0],
+      [access.x, -5.4, 0],
+      [access.x, -5.4, turn],
+      [bankGap, -5.4, turn],
+      [bankGap, -5.4, 0],
+      [bankGap, 3.75, 0],
+    ],
+  );
 });
 
 test("巡检陈设在现有墙面和台面内，沿用原楼层与区域身份", () => {

@@ -45,6 +45,7 @@ test("楼层门洞、通道和区域内布置共用同一配置", () => {
     x: entrance.position[0],
     z: entrance.position[2],
     width: definition.room.entrance.openingWidth,
+    height: definition.room.entrance.openingHeight,
   });
   assert.equal(
     room.access.x,

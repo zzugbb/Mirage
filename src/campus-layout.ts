@@ -159,7 +159,7 @@ const supportLayout: Partial<
   Record<
     string,
     {
-      door: { x: number; width: number };
+      door: { x: number; width: number; height: number };
       equipment: readonly FloorEquipment[];
       tray?: FloorTray;
       serviceAisle?: FloorServiceAisle;
@@ -167,7 +167,7 @@ const supportLayout: Partial<
   >
 > = {
   "support-a-01": {
-    door: { x: -1.7, width: 1.5 },
+    door: { x: -1.7, width: 1.5, height: 2.3 },
     equipment: [
       {
         name: "检修台",
@@ -204,7 +204,7 @@ const supportLayout: Partial<
     ],
   },
   "support-a-02": {
-    door: { x: -5.5, width: 1.8 },
+    door: { x: -5.5, width: 1.8, height: 2.56 },
     tray: { center: [3, -6.04], width: 13.4, depth: 0.46, height: 2.4 },
     serviceAisle: { accessWidth: 1.24, frontDepth: 1.48 },
     equipment: [
@@ -279,6 +279,7 @@ export function campusFloorPlan(id: string) {
           x: roomEntrance.position[0],
           z: roomEntrance.position[2],
           width: roomDefinition.room.entrance.openingWidth,
+          height: roomDefinition.room.entrance.openingHeight,
         };
     const accessX = area.origin[0] + doorway.x;
     const thresholdZ = area.origin[2] + doorway.z;
@@ -354,6 +355,33 @@ export function campusEquipmentAccess(buildingId: string) {
     staging,
     distribution,
     load,
+  };
+}
+
+export function campusFreightLift(buildingId: string) {
+  const cargo = campusEquipmentAccess(buildingId);
+  const upper = campusChildren(buildingId).find(
+    ({ kind, origin }) => kind === "floor" && origin[1] > 0,
+  );
+  const upperPlan = upper && campusFloorPlan(upper.id);
+  if (!cargo || !upper || !upperPlan) return null;
+
+  const shaft: PlanFootprint = { center: [-15.2, 1.35], width: 2.6, depth: 3 };
+  return {
+    buildingId,
+    lowerFloorId: cargo.floorId,
+    upperFloorId: upper.id,
+    shaft,
+    wall: 0.16,
+    rise: upper.origin[1],
+    door: { width: 1.8, height: 2.6 },
+    car: { width: 2.16, depth: 2.48, height: 2.75 },
+    upperSpineX: -11.35,
+    upperTurnZ: 4.2,
+    upperCorridorEdge:
+      upperPlan.corridor.center[1] + upperPlan.corridor.depth / 2,
+    routeWidth: upperPlan.corridor.depth,
+    load: cargo.load,
   };
 }
 
