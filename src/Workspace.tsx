@@ -116,10 +116,8 @@ import {
   type FeederReference,
   type FeederSelection,
 } from "./power-feeders";
-import {
-  PowerOverview,
-  type PowerOverviewRestore,
-} from "./components/PowerOverview";
+import { PowerOverview } from "./components/PowerOverview";
+import { useOverviewSections } from "./use-overview-sections";
 import {
   powerOverviewIncludes,
   type PowerOverviewFilter,
@@ -1603,10 +1601,8 @@ export function Workspace() {
   const [powerScope, setPowerScope] = useState<PowerOverviewScope>("rack");
   const [powerOrder, setPowerOrder] = useState<PowerOverviewOrder>("budget");
   const powerScroll = useRef(0);
-  const powerRackSummary = useRef<HTMLDetailsElement>(null);
-  const [powerRestore, setPowerRestore] = useState<PowerOverviewRestore | null>(
-    null,
-  );
+  const powerSections = useOverviewSections();
+  const [powerRestoreRevision, setPowerRestoreRevision] = useState(0);
   const [powerOverviewVisit, setPowerOverviewVisit] = useState<{
     camera: TaskViewMemory | null;
     listQuery: string;
@@ -1618,7 +1614,6 @@ export function Workspace() {
       scroll: number;
     };
     listFilter: PowerOverviewFilter;
-    rackOpen: boolean;
     scope: PowerOverviewScope;
     order: PowerOverviewOrder;
     scroll: number;
@@ -1637,6 +1632,7 @@ export function Workspace() {
   const [inletFilter, setInletFilter] = useState<InletOverviewFilter>("all");
   const [inletSelection, setInletSelection] = useState("rack-a01");
   const inletScroll = useRef(0);
+  const inletSections = useOverviewSections();
   const inletSlice = useRef(initialSliceControls());
   const [inletRestoreRevision, setInletRestoreRevision] = useState(0);
   const [inletReference, setInletReference] = useState<string | null>(null);
@@ -4526,7 +4522,7 @@ export function Workspace() {
     setFilter(visit.filter);
     setOnlyAlarms(visit.onlyAlarms);
     restoreListPanels(visit.inspector, visit.sceneNav);
-    setPowerRestore({ id: visit.id, rackOpen: visit.rackOpen });
+    setPowerRestoreRevision((revision) => revision + 1);
   };
   const clearPowerOverviewInspection = () => {
     setPowerOverviewVisit(null);
@@ -4557,7 +4553,6 @@ export function Workspace() {
             sceneNav,
             listQuery: powerQuery,
             listFilter: powerFilter,
-            rackOpen: powerRackSummary.current?.open ?? false,
             scope: powerScope,
             order: powerOrder,
             scroll: powerScroll.current,
@@ -4568,7 +4563,7 @@ export function Workspace() {
             inspector,
           },
     );
-    setPowerRestore(null);
+    setPowerRestoreRevision(0);
     if (action !== "details") control({ type: "analysis", value: false });
     setMetric("power");
     if (action === "feeder") {
@@ -5754,7 +5749,8 @@ export function Workspace() {
     setPowerQuery("");
     setPowerFilter("all");
     powerScroll.current = 0;
-    setPowerRestore(null);
+    powerSections.reset();
+    setPowerRestoreRevision(0);
     setPowerOverviewVisit(null);
     setOutletNetworkVisit(null);
     setPowerOverviewReturning(false);
@@ -5847,6 +5843,7 @@ export function Workspace() {
     setInletFilter("all");
     setInletSelection("rack-a01");
     inletScroll.current = 0;
+    inletSections.reset();
     setStorageVisit(null);
     setFanVisit(null);
     setStructureReturn(null);
@@ -6869,7 +6866,7 @@ export function Workspace() {
       if (view === "inlet" && environment) selectObject("room-01", true);
     }
     if (view === "feeders") openFeeders();
-    if (view === "power") setPowerRestore(null);
+    if (view === "power") setPowerRestoreRevision(0);
     if (roomAlarms) {
       setAlarmRestore(0);
       setOnlyAlarms(view === "alarms");
@@ -6901,7 +6898,7 @@ export function Workspace() {
       if (entry.id === "space") setLayoutRestore(0);
       if (entry.id === "alarms") setAlarmRestore(0);
       if (entry.id === "power") {
-        setPowerRestore(null);
+        setPowerRestoreRevision(0);
         setFeederRestore(null);
       }
       if (!nav) {
@@ -7460,8 +7457,8 @@ export function Workspace() {
               visible={nav}
               ready={ready && !powerOverviewReturning}
               scroll={powerScroll}
-              restore={powerRestore}
-              rackSummary={powerRackSummary}
+              restoreRevision={powerRestoreRevision}
+              sections={powerSections}
               onRack={(id) => {
                 setPowerScope("rack");
                 selectObject(id);
@@ -7625,6 +7622,7 @@ export function Workspace() {
               returning={inletListReturning}
               showAirflowEntry={activeAlarmVisit?.id === selected}
               restoreRevision={inletRestoreRevision}
+              sections={inletSections}
               referenceId={inletReference}
               onReference={(id) => {
                 setInletReference(id);

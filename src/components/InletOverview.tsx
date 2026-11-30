@@ -12,6 +12,7 @@ import type { SpatialReading } from "../spatial";
 import { clearSearchOnEscape } from "../search-keyboard";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
 import { FocusedResultList } from "./FocusedResultList";
+import type { OverviewSections } from "../use-overview-sections";
 import { simulationClock } from "../time-comparison";
 
 const valueText = (value: number | null) =>
@@ -23,6 +24,7 @@ export function InletOverview({
   returning,
   showAirflowEntry,
   restoreRevision,
+  sections,
   rackId,
   query,
   scope,
@@ -52,6 +54,7 @@ export function InletOverview({
   returning: boolean;
   showAirflowEntry: boolean;
   restoreRevision: number;
+  sections: OverviewSections;
   rackId: string;
   query: string;
   scope: InletOverviewScope;
@@ -208,7 +211,11 @@ export function InletOverview({
           if (visible) scroll.current = e.currentTarget.scrollTop;
         }}
       >
-        <details className="inlet-rack-summary" ref={rackSummary}>
+        <details
+          className="inlet-rack-summary"
+          ref={rackSummary}
+          {...sections.racks}
+        >
           <summary>
             机柜切换{" "}
             <small>
@@ -228,7 +235,7 @@ export function InletOverview({
             onKeyDown={(event) => clearSearchOnEscape(event, () => onQuery(""))}
           />
         </label>
-        <details className="overview-list-filters">
+        <details className="overview-list-filters" {...sections.filters}>
           <summary>
             筛选与排序{" "}
             <small>

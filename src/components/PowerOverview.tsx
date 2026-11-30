@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
 import {
   powerOverview,
   powerOverviewRows,
@@ -14,8 +14,7 @@ import type { SpatialReading } from "../spatial";
 import { clearSearchOnEscape } from "../search-keyboard";
 import { useResultFocusFallback } from "../use-result-focus-fallback";
 import { FocusedResultList } from "./FocusedResultList";
-
-export type PowerOverviewRestore = { id: string; rackOpen: boolean };
+import type { OverviewSections } from "../use-overview-sections";
 
 export function PowerOverview({
   readings,
@@ -31,8 +30,8 @@ export function PowerOverview({
   ready,
   returning,
   scroll,
-  restore,
-  rackSummary,
+  restoreRevision,
+  sections,
   onQuery,
   onFilter,
   onRack,
@@ -54,8 +53,8 @@ export function PowerOverview({
   ready: boolean;
   returning: boolean;
   scroll: RefObject<number>;
-  restore: PowerOverviewRestore | null;
-  rackSummary: RefObject<HTMLDetailsElement | null>;
+  restoreRevision: number;
+  sections: OverviewSections;
   onQuery: (value: string) => void;
   onFilter: (value: PowerOverviewFilter) => void;
   onRack: (id: string) => void;
@@ -75,16 +74,9 @@ export function PowerOverview({
   const search = useRef<HTMLInputElement>(null);
   const ratioText = (ratio: number | null) =>
     ratio === null ? "—" : budgetPercent(ratio, 1);
-  useLayoutEffect(() => {
-    if (restore && rackSummary.current)
-      rackSummary.current.open = restore.rackOpen;
-  }, [restore, rackSummary]);
-  useLayoutEffect(() => {
-    if (!visible || !host.current) return;
-    host.current.scrollTop = scroll.current;
-    if (!restore) return;
-    const row = host.current.querySelector<HTMLButtonElement>(
-      `[data-power-id="${restore.id}"]`,
+  const focusSelection = useEffectEvent(() => {
+    const row = host.current?.querySelector<HTMLButtonElement>(
+      `[data-power-id="${selected}"]`,
     );
     const target =
       row?.closest("details:not([open])")?.querySelector("summary") ??
@@ -92,7 +84,12 @@ export function PowerOverview({
       search.current;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [visible, restore, scroll]);
+  });
+  useLayoutEffect(() => {
+    if (!visible || !host.current) return;
+    host.current.scrollTop = scroll.current;
+    if (restoreRevision) focusSelection();
+  }, [visible, restoreRevision, scroll]);
   const watchResult = useResultFocusFallback(search);
   const rackGrid = (
     <div className="power-rack-grid" role="group" aria-label="功耗对照机柜">
@@ -145,7 +142,7 @@ export function PowerOverview({
           if (visible) scroll.current = event.currentTarget.scrollTop;
         }}
       >
-        <details className="power-rack-summary" ref={rackSummary}>
+        <details className="power-rack-summary" {...sections.racks}>
           <summary>
             机柜切换{" "}
             <small>
@@ -165,7 +162,7 @@ export function PowerOverview({
             onKeyDown={(event) => clearSearchOnEscape(event, () => onQuery(""))}
           />
         </label>
-        <details className="overview-list-filters">
+        <details className="overview-list-filters" {...sections.filters}>
           <summary>
             筛选与排序{" "}
             <small>
