@@ -1195,7 +1195,16 @@ test("货梯两层门位共用井道且楼板留洞，半剖与分层均能辨�
   assert.equal(lowerStation.position.x, upperStation.position.x);
   assert.equal(lowerStation.position.z, upperStation.position.z);
   assert.ok(lowerStation.getObjectByName("freight-lift-car-deck"));
-  assert.ok(upperStation.getObjectByName("freight-lift-landing-doors"));
+  assert.equal(
+    lowerStation.getObjectsByProperty("name", "freight-lift-car-light").length,
+    2,
+  );
+  assert.equal(upperStation.getObjectByName("freight-lift-car"), undefined);
+  const leaves = (station: typeof lowerStation) =>
+    station.getObjectsByProperty("name", "freight-lift-landing-leaf");
+  assert.equal(leaves(lowerStation).length, 6);
+  assert.equal(leaves(upperStation).length, 6);
+  assert.ok(upperStation.getObjectByName("freight-lift-shaft-cap"));
   for (const separated of [false, true]) {
     arrangeFloors!(separated);
     plan.updateMatrixWorld(true);
@@ -1208,6 +1217,32 @@ test("货梯两层门位共用井道且楼板留洞，半剖与分层均能辨�
     const side = x + lift.shaft.width / 2 + 0.1;
     probe.ray.origin.x = side;
     assert.ok(probe.intersectObjects(deck, false).length > 0);
+    for (const station of [lowerStation, upperStation]) {
+      const origin = station
+        .getWorldPosition(new Vector3())
+        .add(new Vector3(0.12, 1.15, 0.5));
+      const view = new Raycaster(origin, new Vector3(0, 0, -1));
+      const hit = view.intersectObject(station, true)[0];
+      assert.equal(
+        hit.object.name,
+        station === lowerStation
+          ? "freight-lift-car-back"
+          : "freight-lift-landing-leaf",
+      );
+    }
+    for (const side of [-1, 1]) {
+      const lowerLeaves = new Set();
+      for (const x of [0.62, 0.74, 0.85]) {
+        const origin = lowerStation
+          .getWorldPosition(new Vector3())
+          .add(new Vector3(side * x, 1.15, 0.5));
+        const view = new Raycaster(origin, new Vector3(0, 0, -1));
+        const first = view.intersectObject(lowerStation, true)[0].object;
+        assert.equal(first.name, "freight-lift-landing-leaf");
+        lowerLeaves.add(first.id);
+      }
+      assert.equal(lowerLeaves.size, 3);
+    }
     const separation =
       upperStation.getWorldPosition(new Vector3()).y -
       lowerStation.getWorldPosition(new Vector3()).y;

@@ -616,7 +616,7 @@ export function CampusWorkspace({
                 {freightLift && (
                   <>
                     <div>
-                      <dt>货梯门净宽 × 净高</dt>
+                      <dt>货梯门全开净空</dt>
                       <dd>
                         {freightLift.door.width.toFixed(2)} ×{" "}
                         {freightLift.door.height.toFixed(2)} m

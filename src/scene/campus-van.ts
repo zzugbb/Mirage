@@ -26,7 +26,7 @@ export function buildCampusVan(
   const taper = (x: number, y: number) =>
     0.105 * THREE.MathUtils.smoothstep(y, 1.43, height) +
     0.066 * THREE.MathUtils.smoothstep(x, front - 0.98, front) +
-    0.034 * (1 - THREE.MathUtils.smoothstep(y, sill, 0.87));
+    0.045 * (1 - THREE.MathUtils.smoothstep(y, sill, 0.94));
   const sideFace = (
     x: number,
     y: number,
@@ -35,7 +35,7 @@ export function buildCampusVan(
   ): SpacePoint => [x, y, side * (skin + offset - taper(x, y))];
   const enamel = new THREE.MeshStandardMaterial({
     color: "#b9beb9",
-    roughness: 0.37,
+    roughness: 0.46,
     metalness: 0.18,
   });
   const trim = new THREE.MeshStandardMaterial({
@@ -47,11 +47,21 @@ export function buildCampusVan(
     roughness: 0.6,
     side: THREE.DoubleSide,
   });
+  const panelGap = new THREE.MeshStandardMaterial({
+    color: "#596569",
+    roughness: 0.71,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
   const glass = new THREE.MeshStandardMaterial({
     color: "#4d6672",
     roughness: 0.2,
     metalness: 0.23,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const rubber = new THREE.MeshStandardMaterial({
     color: "#2b2e2e",
@@ -83,8 +93,12 @@ export function buildCampusVan(
     size: SpacePoint,
     position: SpacePoint,
     material: THREE.MeshStandardMaterial,
+    corner = 0,
   ) => {
-    const object = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    const geometry = corner
+      ? new RoundedBoxGeometry(...size, 3, corner)
+      : new THREE.BoxGeometry(...size);
+    const object = new THREE.Mesh(geometry, material);
     object.name = name;
     object.position.set(...position);
     vehicle.add(object);
@@ -214,36 +228,46 @@ export function buildCampusVan(
       trim,
     );
 
-  const bumper = new THREE.Mesh(
-    new RoundedBoxGeometry(0.163, 0.184, 1.746, 3, 0.062),
+  part(
+    "campus-van-front-bumper",
+    [0.163, 0.24, 1.746],
+    [front - 0.082, 0.554, 0],
     trim,
+    0.062,
   );
-  bumper.name = "campus-van-front-bumper";
-  bumper.position.set(front - 0.082, 0.535, 0);
-  vehicle.add(bumper);
   part(
     "campus-van-rear-step",
-    [0.14, 0.13, 1.67],
-    [rear + 0.071, 0.49, 0],
+    [0.19, 0.16, 1.748],
+    [rear + 0.096, 0.495, 0],
     trim,
+    0.045,
   );
   part(
     "campus-van-grille",
-    [0.034, 0.235, 1.02],
-    [front - 0.023, 0.85, 0],
+    [0.058, 0.242, 1.114],
+    [front - 0.035, 0.835, 0],
     seal,
+    0.025,
   );
-  for (const y of [0.781, 0.825, 0.869, 0.913])
+  for (const [index, y] of [0.765, 0.81, 0.855, 0.9].entries())
     part(
       "campus-van-grille-slat",
-      [0.014, 0.012, 0.94],
+      [0.014, 0.016, 0.95 + index * 0.029],
       [front - 0.009, y, 0],
-      steel,
+      index === 3 ? steel : trim,
+      0.006,
     );
+  part(
+    "campus-van-lower-intake",
+    [0.014, 0.078, 0.89],
+    [front - 0.01, 0.565, 0],
+    seal,
+    0.006,
+  );
   part(
     "campus-van-front-plate",
     [0.012, 0.092, 0.32],
-    [front - 0.006, 0.49, 0],
+    [front - 0.006, 0.632, 0],
     optic,
   );
 
@@ -275,15 +299,19 @@ export function buildCampusVan(
   const rimVent = new THREE.CylinderGeometry(0.026, 0.026, 0.005, 12);
   for (const side of [-1, 1]) {
     const pane = new THREE.ShapeGeometry(sideGlass);
-    const windowGeometry = new TessellateModifier(0.12, 5).modify(pane);
+    const glassSurface = new TessellateModifier(0.12, 5).modify(pane);
     pane.dispose();
+    glassSurface.deleteAttribute("normal");
+    glassSurface.deleteAttribute("uv");
+    const windowGeometry = mergeVertices(glassSurface);
+    glassSurface.dispose();
     const windowPoints = windowGeometry.getAttribute("position");
     for (let i = 0; i < windowPoints.count; i++) {
       const [x, y, z] = sideFace(
         windowPoints.getX(i),
         windowPoints.getY(i),
         side,
-        0.049,
+        0.057,
       );
       windowPoints.setXYZ(i, x, y, z);
     }
@@ -291,25 +319,68 @@ export function buildCampusVan(
     const window = new THREE.Mesh(windowGeometry, glass);
     window.name = "campus-van-side-glass";
     vehicle.add(window);
-    for (const [name, x] of [
-      ["campus-van-cab-door-seam", front - 2.53],
-      ["campus-van-cargo-door-seam", rear + 1.45],
+    const cabEdge = front - 2.53;
+    const cargoEdge = rear + 1.4;
+    const doorTop = height - 0.155;
+    for (const [name, points] of [
+      [
+        "campus-van-cab-door-seam",
+        [
+          [cabEdge, doorTop],
+          [cabEdge, 1.45],
+          [cabEdge, 1.12],
+          [cabEdge, 0.87],
+          [cabEdge, 0.62],
+          [cabEdge + 0.06, 0.53],
+          [front - 1.49, 0.53],
+          [front - 1.41, 0.61],
+          [front - 1.39, 0.95],
+          [front - 1.28, 1.28],
+        ],
+      ],
+      [
+        "campus-van-cargo-door-seam",
+        [
+          [cabEdge - 0.07, doorTop],
+          [cargoEdge + 0.08, doorTop],
+          [cargoEdge, doorTop - 0.08],
+          [cargoEdge, 1.45],
+          [cargoEdge, 1.12],
+          [cargoEdge, 0.87],
+          [cargoEdge, 0.64],
+          [cargoEdge + 0.08, 0.56],
+          [cabEdge - 0.07, 0.56],
+        ],
+      ],
     ] as const) {
-      const points = Array.from({ length: 14 }, (_, index) =>
-        sideFace(
-          x,
-          THREE.MathUtils.lerp(0.57, height - 0.135, index / 13),
-          side,
-          0.046,
-        ),
-      );
-      seam(name, points, trim);
+      const contour: SpacePoint[] = [];
+      for (let i = 1; i < points.length; i++) {
+        const [fromX, fromY] = points[i - 1];
+        const [toX, toY] = points[i];
+        const subdivisions = Math.ceil(
+          Math.hypot(toX - fromX, toY - fromY) / 0.075,
+        );
+        for (let step = 0; step < subdivisions; step++) {
+          const t = step / subdivisions;
+          contour.push(
+            sideFace(
+              THREE.MathUtils.lerp(fromX, toX, t),
+              THREE.MathUtils.lerp(fromY, toY, t),
+              side,
+              0.05,
+            ),
+          );
+        }
+      }
+      const [lastX, lastY] = points[points.length - 1];
+      contour.push(sideFace(lastX, lastY, side, 0.05));
+      seam(name, contour, panelGap);
     }
     seam(
       "campus-van-sliding-door-rail",
       [
         sideFace(rear + 0.39, 1.32, side, 0.043),
-        sideFace(front - 2.56, 1.32, side, 0.043),
+        sideFace(cargoEdge + 0.19, 1.32, side, 0.043),
       ],
       trim,
     );
@@ -320,6 +391,18 @@ export function buildCampusVan(
       sideFace(handle, 1.23, side, 0.039),
       trim,
     );
+    part(
+      "campus-van-cargo-handle",
+      [0.15, 0.038, 0.028],
+      sideFace(front - 2.78, 1.235, side, 0.041),
+      trim,
+      0.008,
+    );
+    const rubStrip = Array.from({ length: 14 }, (_, index) => {
+      const x = THREE.MathUtils.lerp(rear + 1.55, front - 1.49, index / 13);
+      return sideFace(x, 0.743, side, 0.044);
+    });
+    seam("campus-van-body-side-molding", rubStrip, panelGap);
     part(
       "campus-van-mirror",
       [0.13, 0.16, 0.12],
@@ -363,6 +446,7 @@ export function buildCampusVan(
       [0.029, 0.37, 0.125],
       [rear + 0.018, 1.097, side * 0.775],
       red,
+      0.014,
     );
     part(
       "campus-van-reversing-lamp",
@@ -410,7 +494,23 @@ export function buildCampusVan(
       [0.024, height - 0.82, 0.793],
       [rear + 0.023, (height + 0.51) / 2, z],
       enamel,
+      0.011,
     );
+    part(
+      "campus-van-rear-door-pressing",
+      [0.024, 0.63, 0.57],
+      [rear + 0.013, height - 0.55, z],
+      enamel,
+      0.011,
+    );
+    for (const y of [0.83, height - 0.37])
+      part(
+        "campus-van-rear-door-hinge",
+        [0.045, 0.065, 0.103],
+        [rear + 0.027, y, side * 0.76],
+        trim,
+        0.012,
+      );
   }
   seam(
     "campus-van-rear-door-seam",
@@ -422,14 +522,22 @@ export function buildCampusVan(
   );
   part(
     "campus-van-rear-handle",
-    [0.021, 0.051, 0.17],
-    [rear + 0.014, 1.32, 0.195],
+    [0.027, 0.059, 0.18],
+    [rear + 0.015, 1.27, 0.195],
     trim,
+    0.011,
+  );
+  part(
+    "campus-van-rear-plate-recess",
+    [0.026, 0.128, 0.37],
+    [rear + 0.017, 0.76, -0.38],
+    trim,
+    0.012,
   );
   part(
     "campus-van-rear-plate",
     [0.012, 0.094, 0.31],
-    [rear + 0.009, 0.751, -0.322],
+    [rear + 0.008, 0.76, -0.38],
     optic,
   );
 }

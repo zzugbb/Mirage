@@ -2587,6 +2587,7 @@ function floorFreightLift(
   lift: FreightLift,
   cargo: EquipmentAccess,
   upper: boolean,
+  partOfBuilding: boolean,
   finish: ReturnType<typeof floorFinishes>,
 ) {
   const { shaft, wall, door, car } = lift;
@@ -2597,9 +2598,11 @@ function floorFreightLift(
   } = shaft;
   const rear = z - depth / 2;
   const front = z + depth / 2;
-  const carBack = front - car.depth;
   const base = corridorFinishHeight;
-  const shaftHeight = upper ? car.height + 0.44 : lift.rise - 0.06;
+  const capped = upper || !partOfBuilding;
+  const shaftHeight = capped ? car.height + 0.44 : lift.rise - 0.06;
+  const trackDepth = 0.17;
+  const carFront = -0.19;
   const station = new THREE.Group();
   station.name = "floor-freight-lift";
   station.position.set(x, base, front);
@@ -2611,8 +2614,12 @@ function floorFreightLift(
     solids.push(
       box(
         station,
-        [wall, shaftHeight, depth],
-        [(side * (width - wall)) / 2, shaftHeight / 2, (rear - front) / 2],
+        [wall, shaftHeight, depth - trackDepth],
+        [
+          (side * (width - wall)) / 2,
+          shaftHeight / 2,
+          (rear - front - trackDepth) / 2,
+        ],
         shell,
       ),
     );
@@ -2624,14 +2631,33 @@ function floorFreightLift(
       shell,
     ),
   );
+  if (capped) {
+    const cap = box(
+      station,
+      [width, 0.14, depth],
+      [0, shaftHeight + 0.07, -depth / 2],
+      "#828e91",
+    );
+    cap.name = "freight-lift-shaft-cap";
+    solids.push(cap);
+  }
+  const fasciaHeight = shaftHeight - door.height;
+  solids.push(
+    box(
+      station,
+      [width, fasciaHeight, trackDepth],
+      [0, door.height + fasciaHeight / 2, -trackDepth / 2],
+      shell,
+    ),
+  );
   const shoulder = (width - door.width) / 2;
   for (const side of [-1, 1]) {
     solids.push(
       box(
         station,
-        [shoulder, door.height, wall],
-        [(side * (door.width + shoulder)) / 2, door.height / 2, -wall / 2],
-        "#727f82",
+        [shoulder, door.height, 0.052],
+        [(side * (door.width + shoulder)) / 2, door.height / 2, -0.026],
+        shell,
       ),
     );
     solids.push(
@@ -2645,38 +2671,49 @@ function floorFreightLift(
   }
   const lintel = box(
     station,
-    [width, 0.35, wall],
-    [0, door.height + 0.175, -wall / 2],
-    "#65777b",
+    [door.width + 0.116, 0.32, 0.07],
+    [0, door.height + 0.16, 0.017],
+    "#52676e",
   );
   lintel.name = "freight-lift-head";
   solids.push(lintel);
   const sill = box(
     station,
-    [door.width, 0.022, 0.145],
-    [0, -0.011, -0.0375],
+    [door.width, 0.022, 0.035 - carFront],
+    [0, -0.011, (0.035 + carFront) / 2],
     floorRouteColor,
     finish,
   );
   sill.name = "freight-lift-sill";
   floorSurfaceUV(sill);
   solids.push(sill);
+  const trackCenters = [-0.138, -0.104, -0.07];
+  for (const z of trackCenters) {
+    box(station, [door.width, 0.002, 0.009], [0, 0, z], "#657477");
+  }
   solids.push(
     floorPlaque(
       station,
       "freight-lift-sign",
       upper ? "货梯 · 02" : "货梯 · 01",
-      [0, door.height + 0.195, 0.014],
+      [0, door.height + 0.17, 0.056],
       [1.42, 0.22],
       "wall",
     ),
   );
   box(
     station,
-    [0.11, 0.24, 0.035],
-    [door.width / 2 + 0.19, 1.14, 0.021],
-    "#536569",
+    [0.126, 0.31, 0.027],
+    [door.width / 2 + 0.19, 1.19, 0.015],
+    "#48575b",
   );
+  const indicator = box(
+    station,
+    [0.078, 0.049, 0.008],
+    [door.width / 2 + 0.19, 1.272, 0.031],
+    upper ? "#46575d" : "#b0c7af",
+  );
+  if (!upper) indicator.material.emissive.set("#526650");
   box(
     station,
     [0.031, 0.039, 0.012],
@@ -2684,26 +2721,35 @@ function floorFreightLift(
     "#96acac",
   );
 
-  if (upper) {
-    const doors = new THREE.Group();
-    doors.name = "freight-lift-landing-doors";
-    station.add(doors);
-    for (const side of [-1, 1])
-      solids.push(
-        box(
-          doors,
-          [door.width / 2 - 0.01, door.height - 0.016, 0.066],
-          [(side * door.width) / 4, door.height / 2, -0.076],
-          "#a1aaab",
-          { roughness: 0.5, metalness: 0.16 },
-        ),
+  const doors = new THREE.Group();
+  doors.name = "freight-lift-landing-doors";
+  station.add(doors);
+  const leafWidth = door.width / (2 * trackCenters.length);
+  const openTravel = upper ? 0 : 0.63;
+  const openLeafFinishes = ["#66808a", "#7d9299", "#92a0a4"];
+  for (const side of [-1, 1]) {
+    // 停靠时保留各扇露出的门面，从门外能辨认套叠层门。
+    for (const [index, z] of trackCenters.entries()) {
+      const closed = (index + 0.5) * leafWidth;
+      const pocket = (door.width + leafWidth) / 2;
+      const x = side * THREE.MathUtils.lerp(closed, pocket, openTravel);
+      const leaf = box(
+        doors,
+        [leafWidth - 0.004, door.height - 0.02, 0.028],
+        [x, door.height / 2, z],
+        upper ? "#acb4b5" : openLeafFinishes[index],
+        { roughness: 0.46, metalness: 0.19 },
       );
-  } else {
+      leaf.name = "freight-lift-landing-leaf";
+      solids.push(leaf);
+    }
+  }
+  if (!upper) {
     const cabin = new THREE.Group();
     cabin.name = "freight-lift-car";
-    cabin.position.z = carBack - front;
+    cabin.position.z = carFront - car.depth;
     station.add(cabin);
-    const carFinish = "#a8aeaa";
+    const carFinish = "#a9b4b1";
     const deck = box(
       cabin,
       [car.width, 0.064, car.depth],
@@ -2714,14 +2760,14 @@ function floorFreightLift(
     deck.name = "freight-lift-car-deck";
     floorSurfaceUV(deck);
     solids.push(deck);
-    solids.push(
-      box(
-        cabin,
-        [car.width + 0.09, car.height, 0.052],
-        [0, car.height / 2, -0.026],
-        carFinish,
-      ),
+    const backPanel = box(
+      cabin,
+      [car.width + 0.09, car.height, 0.052],
+      [0, car.height / 2, -0.026],
+      carFinish,
     );
+    backPanel.name = "freight-lift-car-back";
+    solids.push(backPanel);
     for (const side of [-1, 1]) {
       solids.push(
         box(
@@ -2733,11 +2779,20 @@ function floorFreightLift(
       );
       box(
         cabin,
-        [0.038, 0.085, car.depth - 0.22],
-        [side * (car.width / 2 - 0.017), 0.32, car.depth / 2],
-        "#767f80",
+        [0.031, 0.12, car.depth - 0.22],
+        [side * (car.width / 2 - 0.015), 0.49, car.depth / 2],
+        "#687679",
+      );
+      box(
+        cabin,
+        [0.014, 0.22, car.depth - 0.03],
+        [side * (car.width / 2 - 0.005), 0.11, car.depth / 2],
+        "#727e80",
       );
     }
+    box(cabin, [car.width, 0.22, 0.018], [0, 0.11, 0.009], "#727e80");
+    box(cabin, [car.width - 0.15, 0.12, 0.035], [0, 0.49, 0.018], "#687679");
+    box(cabin, [0.32, 0.105, 0.016], [0, 1.86, 0.012], "#738388");
     solids.push(
       box(
         cabin,
@@ -2746,12 +2801,16 @@ function floorFreightLift(
         "#8d999b",
       ),
     );
-    box(
-      cabin,
-      [0.89, 0.018, 0.19],
-      [0, car.height - 0.009, car.depth * 0.48],
-      "#d7e1d5",
-    ).material.emissive.set("#727a6f");
+    for (const side of [-1, 1]) {
+      const light = box(
+        cabin,
+        [0.08, 0.018, car.depth - 0.55],
+        [side * 0.66, car.height - 0.009, car.depth / 2],
+        "#d7e1d5",
+      );
+      light.name = "freight-lift-car-light";
+      light.material.emissive.set("#8b9685");
+    }
   }
   if (!upper) {
     const turnZ = cargo.staging.center[1];
@@ -4006,6 +4065,7 @@ export function createCampusGeometry(
           lift,
           equipmentAccess,
           upstairs,
+          partOfBuilding,
           floorFinish!,
         ),
       );
