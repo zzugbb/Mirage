@@ -2506,10 +2506,69 @@ function floorPassageTile(
   return floor;
 }
 
+function receivingPallet(
+  plan: THREE.Group,
+  x: number,
+  z: number,
+  shadow: THREE.MeshBasicMaterial,
+) {
+  const pallet = new THREE.Group();
+  pallet.name = "floor-receiving-pallet";
+  pallet.position.set(x, corridorFinishHeight, z);
+  plan.add(pallet);
+  contactShadow(pallet, shadow, 1.31, 0.87, [0, 0.002, 0]);
+  const width = 1.2;
+  const depth = 0.76;
+  const deckHeight = 0.145;
+  for (const runnerX of [-0.52, 0, 0.52]) {
+    box(pallet, [0.115, 0.091, depth], [runnerX, 0.0455, 0], "#8e775a");
+  }
+  for (const slatZ of [-0.306, -0.153, 0, 0.153, 0.306]) {
+    box(
+      pallet,
+      [width, 0.054, 0.148],
+      [0, deckHeight - 0.027, slatZ],
+      "#a88e68",
+    );
+  }
+
+  const cartons: THREE.Mesh[] = [];
+  for (const [center, size, shade] of [
+    [-0.264, [0.57, 0.52, 0.63], "#a18b6c"],
+    [0.277, [0.457, 0.38, 0.545], "#b39b79"],
+  ] as const) {
+    const [w, h, d] = size;
+    const top = deckHeight + h;
+    const carton = box(
+      pallet,
+      [w, h, d],
+      [center, deckHeight + h / 2, -0.012],
+      shade,
+    );
+    carton.name = "floor-receiving-carton";
+    cartons.push(carton);
+    box(pallet, [0.075, 0.003, d], [center, top + 0.0015, -0.012], "#c5ad87");
+    box(
+      pallet,
+      [0.075, 0.084, 0.003],
+      [center, top - 0.042, d / 2 - 0.0105],
+      "#bda481",
+    );
+    box(
+      pallet,
+      [0.15, 0.079, 0.003],
+      [center - w / 4, top - 0.16, d / 2 - 0.0105],
+      "#d4cfc2",
+    );
+  }
+  return cartons;
+}
+
 function floorEquipmentRoute(
   plan: THREE.Group,
   access: EquipmentAccess,
   finish: ReturnType<typeof floorFinishes>,
+  shadow: THREE.MeshBasicMaterial,
   exterior = false,
 ) {
   const [x, , entry] = access.gate.point;
@@ -2579,6 +2638,12 @@ function floorEquipmentRoute(
     [stagingX - 0.45, corridorFinishHeight + 0.006, (back + crossingBack) / 2],
     [1.85, 0.41],
     "ground",
+  );
+  return receivingPallet(
+    plan,
+    stagingX - 1.3,
+    (crossingNear + near) / 2,
+    shadow,
   );
 }
 
@@ -4047,8 +4112,8 @@ export function createCampusGeometry(
     floorEnvelope(plan, scope.size[0], scope.size[2], entrance, front);
     const equipmentAccess = scope.parent && campusEquipmentAccess(scope.parent);
     if (equipmentAccess && scope.id === equipmentAccess.floorId) {
-      floorEquipmentRoute(plan, equipmentAccess, floorFinish!);
       labelObstacles.push(
+        ...floorEquipmentRoute(plan, equipmentAccess, floorFinish!, shadow),
         ...equipmentDoor(
           plan,
           equipmentAccess.gate,
@@ -4167,7 +4232,15 @@ export function createCampusGeometry(
           labelObstacles.push(
             equipmentApron(group, equipmentAccess, outdoorPaving!),
           );
-          floorEquipmentRoute(group, equipmentAccess, floorFinishes(), true);
+          labelObstacles.push(
+            ...floorEquipmentRoute(
+              group,
+              equipmentAccess,
+              floorFinishes(),
+              shadow,
+              true,
+            ),
+          );
           receivingInterior(group, equipmentAccess);
           labelObstacles.push(
             ...equipmentDoor(group, gate).children.filter(

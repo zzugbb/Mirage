@@ -857,6 +857,27 @@ test("园区、A 栋半剖和首层共用收货区，引导标线在区内结束
     >;
     const crossingNear = stageZ + distribution.crossingWidth / 2;
     const crossingBack = stageZ - distribution.crossingWidth / 2;
+    const pallets = plan.getObjectsByProperty("name", "floor-receiving-pallet");
+    assert.equal(pallets.length, 1);
+    const [pallet] = pallets;
+    assert.equal(
+      pallet.getObjectsByProperty("name", "floor-receiving-carton").length,
+      2,
+    );
+    const storage = new Box3().setFromPoints([
+      new Vector3(...expected([gateX + gate.width / 2, 0, crossingNear])),
+      new Vector3(...expected([stageRight, 1, near])),
+    ]);
+    const palletBounds = new Box3().setFromObject(pallet);
+    assert.ok(storage.containsBox(palletBounds), "托盘落在收货暂放面内");
+    const checkDeck = pallet.getWorldPosition(new Vector3());
+    checkDeck.y += 1;
+    const stagedSurface = new Raycaster(
+      checkDeck,
+      new Vector3(0, -1, 0),
+    ).intersectObject(route)[0];
+    assert.equal(stagedSurface.object.name, "floor-receiving-staging");
+    assert.ok(Math.abs(palletBounds.min.y - stagedSurface.point.y) < 1e-6);
     const samples = [
       [gateX + 0.3, entryZ - 0.2],
       [gateX, crossingNear + 0.01],

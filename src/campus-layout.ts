@@ -331,7 +331,7 @@ export function campusEquipmentAccess(buildingId: string) {
   const staging = {
     center: [gate.point[0] + 4.6, 7.65] as const,
     width: 6.4,
-    depth: 3.6,
+    depth: 5.2,
   };
   const roomEdge = room.origin[0] + room.size[0] / 2;
   const supportEdge = support.origin[0] - support.size[0] / 2;
