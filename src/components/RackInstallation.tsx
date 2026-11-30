@@ -91,7 +91,7 @@ export function RackInstallation({
     units?.last,
   ]);
   useEffect(() => {
-    if (!visible || !ready || !restoreBlanking) return;
+    if (!visible || !restoreBlanking) return;
     const host = scrollRef.current;
     const button = host?.querySelector<HTMLButtonElement>(
       `[data-blanking-start="${restoreBlanking.first}"]`,
@@ -104,7 +104,7 @@ export function RackInstallation({
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [restoreBlanking, visible, ready, onBlankingFocus]);
+  }, [restoreBlanking, visible, onBlankingFocus]);
   const range =
     units && !units.error && units.rack?.id === rackId ? units : null;
   const rangeText = (first: number, last: number) =>

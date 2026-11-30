@@ -50,7 +50,7 @@ export function EnvironmentCoverage({
   }, [visible, scroll]);
   useEffect(() => {
     const panel = list.current;
-    if (!returningId || !ready || !visible || !panel) return;
+    if (!returningId || !visible || !panel) return;
     const row = panel.querySelector<HTMLButtonElement>(
       `[data-environment-row="${returningId}"]`,
     );
@@ -58,7 +58,7 @@ export function EnvironmentCoverage({
     (row ?? search.current)?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
     onRestored();
-  }, [returningId, ready, visible, scroll, onRestored]);
+  }, [returningId, visible, scroll, onRestored]);
   const clear = () => {
     onQuery("");
     search.current?.focus({ preventScroll: true });

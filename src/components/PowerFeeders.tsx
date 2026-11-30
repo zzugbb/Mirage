@@ -84,13 +84,7 @@ export function PowerFeeders({
     restorePending.current = true;
   }, [visible, restoreKey]);
   useLayoutEffect(() => {
-    if (
-      (!ready && !returning) ||
-      !visible ||
-      !host.current ||
-      !restoreKey ||
-      !restorePending.current
-    )
+    if (!visible || !host.current || !restoreKey || !restorePending.current)
       return;
     restorePending.current = false;
     host.current.scrollTop = scroll.current;
@@ -98,7 +92,7 @@ export function PowerFeeders({
       `[data-feeder-key="${restoreKey}"]`,
     );
     (button ?? search.current)?.focus({ preventScroll: true });
-  }, [restoreKey, visible, ready, returning, scroll]);
+  }, [restoreKey, visible, scroll]);
   function visit(link: PowerLink, fromName: boolean) {
     if (host.current) scroll.current = host.current.scrollTop;
     onTrace(link, fromName);
@@ -372,8 +366,7 @@ export function PowerFeeders({
                 .filter(Boolean)
                 .join(" ")}
               aria-pressed={selected === device.id}
-              disabled={!ready && !returning}
-              aria-disabled={returning || undefined}
+              aria-disabled={!ready || returning || undefined}
               onClick={() => ready && visit(links[0], true)}
             >
               <strong>{device.name}</strong>
@@ -405,8 +398,7 @@ export function PowerFeeders({
                 data-feeder-link={link.id}
                 data-feeder-key={link.id}
                 aria-current={restoreKey === link.id ? "true" : undefined}
-                disabled={!ready && !returning}
-                aria-disabled={returning || undefined}
+                aria-disabled={!ready || returning || undefined}
                 aria-label={`进柜查看 ${device.name} 输入 ${link.inlet}，${pduById(link.pduId)!.sourcePort} 插座 ${link.outlet}`}
                 onClick={() => ready && visit(link, false)}
               >

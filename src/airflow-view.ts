@@ -17,7 +17,11 @@ export const airflowViews = [
   { id: "terminal-face", name: "送回风与柜面", direction: [0.58, 0.22, 1] },
 ] as const;
 export type AirflowView = (typeof airflowViews)[number]["id"];
-export type AirflowViewRequest = { view: AirflowView; deviceId: string };
+export type AirflowViewRequest = {
+  view: AirflowView;
+  deviceId: string;
+  restoreRecord?: boolean;
+};
 
 /** 沿既有代表路径取景，进风近景同时包含格栅及前后柜面，保持位置上下文。 */
 export function airflowViewPoints(

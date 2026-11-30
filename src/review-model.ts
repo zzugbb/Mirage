@@ -95,6 +95,7 @@ export type ReviewAction =
   | { type: "analysis"; value: boolean }
   | { type: "navigation-ready"; key: string }
   | { type: "return-room-without-renderer" }
+  | { type: "return-rack-without-renderer" }
   | { type: "room-airflow" | "room-inlet"; id: string }
   | { type: "return-analysis-scope"; id: string; level: "room" | "rack" }
   | { type: "return-input-scope"; id: string; level: "room" | "rack" }
@@ -151,6 +152,14 @@ export function reviewTransition(
     return action.key === presentationKey(state.scene)
       ? startTour(state)
       : state;
+  }
+  if (action.type === "return-rack-without-renderer") {
+    const id = state.pendingId;
+    if (!id || state.pendingEndpoint || state.pendingTour) return state;
+    const kind = entityById(id)?.kind;
+    if (kind !== "rack" && kind !== "device" && !pduById(id)) return state;
+    // 原记录已接管，重建采用与正常归位相同的目标柜位和门姿态。
+    return finishPendingNavigation(state, id);
   }
   if (action.type === "return-room-without-renderer") {
     if (
@@ -241,6 +250,37 @@ export function reviewTransition(
         ? null
         : next.pendingId,
   };
+}
+
+function finishPendingNavigation(state: ReviewState, id: string): ReviewState {
+  if (entityById(id)?.kind === "device")
+    return {
+      ...state,
+      selectedId: id,
+      pendingId: null,
+      scene: {
+        ...transition(state.scene, {
+          type: "navigate",
+          level: "rack",
+          id,
+        }),
+        selected: id,
+        doorOpen: false,
+        trayExtended: false,
+        explosion: 0,
+      },
+    };
+  const next = reviewTransition(
+    { ...state, pendingId: null },
+    { type: "open-resource", id },
+  );
+  if (id === "room-01" && state.selectedId !== id)
+    return {
+      ...next,
+      selectedId: state.selectedId,
+      scene: { ...next.scene, selected: state.selectedId },
+    };
+  return next;
 }
 
 function reviewInteractionTransition(
@@ -389,34 +429,7 @@ function reviewInteractionTransition(
         : state;
     if (!state.pendingId || action.key !== presentationKey(state.scene))
       return state;
-    if (entityById(state.pendingId)?.kind === "device")
-      return {
-        ...state,
-        selectedId: state.pendingId,
-        pendingId: null,
-        scene: {
-          ...transition(state.scene, {
-            type: "navigate",
-            level: "rack",
-            id: state.pendingId,
-          }),
-          selected: state.pendingId,
-          doorOpen: false,
-          trayExtended: false,
-          explosion: 0,
-        },
-      };
-    const next = reviewTransition(
-      { ...state, pendingId: null },
-      { type: "open-resource", id: state.pendingId },
-    );
-    if (state.pendingId === "room-01" && state.selectedId !== state.pendingId)
-      return {
-        ...next,
-        selectedId: state.selectedId,
-        scene: { ...next.scene, selected: state.selectedId },
-      };
-    return next;
+    return finishPendingNavigation(state, state.pendingId);
   }
   if (action.type === "extract-resource") {
     if (

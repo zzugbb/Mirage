@@ -70,19 +70,12 @@ export function RoomSpaceComparison({
   useLayoutEffect(() => {
     const panel = container.current;
     const target = entry.current ?? search.current;
-    if (
-      !restoreFocus ||
-      !visible ||
-      (!ready && !returning) ||
-      !panel ||
-      !target
-    )
-      return;
+    if (!restoreFocus || !visible || !panel || !target) return;
     panel.scrollTop = scroll.current;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest" });
     onRestored();
-  }, [restoreFocus, visible, ready, returning, scroll, onRestored]);
+  }, [restoreFocus, visible, scroll, onRestored]);
   const matching = comparison.filter((rack) => rack.candidates.length).length;
   const singleRack = comparison.length === 1 ? comparison[0] : null;
   return (
@@ -250,8 +243,7 @@ export function RoomSpaceComparison({
                     <button
                       ref={entry}
                       className="room-space-enter"
-                      disabled={!ready && !returning}
-                      aria-disabled={returning || undefined}
+                      aria-disabled={!ready || returning || undefined}
                       onClick={() => ready && onInspect(current)}
                     >
                       进柜核查 ↗
@@ -286,8 +278,7 @@ export function RoomSpaceComparison({
                         <button
                           ref={entry}
                           className="room-space-enter"
-                          disabled={!ready && !returning}
-                          aria-disabled={returning || undefined}
+                          aria-disabled={!ready || returning || undefined}
                           onClick={() => ready && onInspect(unknownRange)}
                         >
                           进柜核对依据 ↗

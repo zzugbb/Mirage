@@ -8,6 +8,7 @@ import {
 } from "./review-model.ts";
 import { spatialSnapshot } from "./spatial.ts";
 import { presentationKey } from "./domain.ts";
+import { powerLinks } from "./power-config.ts";
 
 test("返回机房名单时即选中原设备，机构归位后才切到机房", () => {
   const initial = createReview();
@@ -124,6 +125,76 @@ test("专题返回接管跨柜安装位，迟到的归位反馈保留新选择",
     const edited = reviewTransition(room, { type: "pick", id: "srv-08" });
     assert.equal(reviewTransition(edited, settled), edited);
   }
+});
+
+test("部件尚未打开时返回原专题，重建反馈不能重新进入旧部件", () => {
+  const link = powerLinks.find((link) => link.deviceId === "srv-07")!;
+  const opening = reviewTransition(createReview(), {
+    type: "inspect-power-input",
+    linkId: link.id,
+  });
+  assert.ok(opening.pendingEndpoint);
+  const returning = reviewTransition(opening, {
+    type: "return-room-list",
+    level: "room",
+    id: link.deviceId,
+    replacePending: true,
+  });
+  const room = reviewTransition(returning, {
+    type: "return-room-without-renderer",
+  });
+  assert.equal(room.pendingEndpoint, null);
+  assert.equal(room.scene.level, "room");
+  assert.equal(room.selectedId, link.deviceId);
+  const edited = reviewTransition(room, { type: "pick", id: "srv-08" });
+  assert.equal(
+    reviewTransition(edited, {
+      type: "navigation-ready",
+      key: presentationKey(opening.scene),
+    }),
+    edited,
+  );
+});
+
+test("没有三维反馈时回到原机柜记录，保留时刻并采用正常归位的柜位和门姿态", () => {
+  const open = { type: "open-resource", id: "srv-07" } as const;
+  const device = reviewTransition(reviewTransition(createReview(), open), open);
+  const atTime = reviewTransition(device, {
+    type: "scene",
+    action: { type: "seek", time: 40 },
+  });
+  const offline = { type: "return-rack-without-renderer" } as const;
+  assert.equal(reviewTransition(atTime, offline), atTime);
+  for (const id of ["sw-01", "rack-a08", "pdu-b04-a"]) {
+    const returning = reviewTransition(atTime, {
+      type: id === "sw-01" ? "locate-installation" : "open-resource",
+      id,
+    });
+    assert.equal(returning.pendingId, id);
+    const rack = reviewTransition(returning, offline);
+    assert.equal(rack.scene.level, "rack");
+    assert.equal(rack.scene.time, 40);
+    assert.equal(rack.selectedId, id);
+    assert.equal(rack.scene.selected, id);
+    assert.equal(rack.pendingId, null);
+    assert.equal(rack.scene.trayExtended, false);
+    assert.deepEqual(
+      rack,
+      reviewTransition(returning, {
+        type: "navigation-ready",
+        key: presentationKey(returning.scene),
+      }),
+    );
+    assert.equal(
+      reviewTransition(rack, {
+        type: "navigation-ready",
+        key: presentationKey(returning.scene),
+      }),
+      rack,
+    );
+  }
+  const tour = reviewTransition(atTime, { type: "tour-restart" });
+  assert.equal(reviewTransition(tour, offline), tour);
 });
 
 test("返回机房机柜行时，归位完成前不切换正在检视的实例", () => {

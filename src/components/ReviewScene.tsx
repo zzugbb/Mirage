@@ -505,9 +505,9 @@ export function ReviewScene({
   const [retry, setRetry] = useState(0);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const retryOrigin = useRef<HTMLElement | null>(null);
-  const roomOffline = state.level === "room" && !!error;
+  const sceneOffline = !!error;
   useEffect(() => {
-    if (!roomOffline) return;
+    if (!sceneOffline) return;
     retryOrigin.current = null;
     const workspace = host.current?.closest("main");
     // 连按 Tab 到重试会经过筛选和专题按钮。还给开始这串按键时的控件。
@@ -529,8 +529,10 @@ export function ReviewScene({
       if (
         target instanceof HTMLElement &&
         target.closest(panels) &&
-        relatedTarget instanceof HTMLElement &&
-        !relatedTarget.closest(panels)
+        // 详情栏处在页面 Tab 顺序末尾，经过浏览器地址栏时没有下一个 DOM 节点。
+        (relatedTarget === null ||
+          (relatedTarget instanceof HTMLElement &&
+            !relatedTarget.closest(panels)))
       )
         retryOrigin.current = tabOrigin ?? target;
     };
@@ -542,7 +544,7 @@ export function ReviewScene({
       workspace?.removeEventListener("pointerdown", resetTabOrigin, true);
       workspace?.removeEventListener("focusout", remember);
     };
-  }, [roomOffline, selectedId, layer]);
+  }, [sceneOffline, state.level, selectedId, layer]);
   const startupView = useRef<{
     key: string;
     view: View;
@@ -1997,7 +1999,11 @@ export function ReviewScene({
     )
       return;
     handledAirflowView.current = airflowViewRequest;
-    airflowWorkspace.observe(route, airflowViewRequest.view);
+    airflowWorkspace.observe(
+      route,
+      airflowViewRequest.view,
+      !airflowViewRequest.restoreRecord,
+    );
   }, [
     airflowViewRequest,
     airflow?.routes[0]?.deviceId,

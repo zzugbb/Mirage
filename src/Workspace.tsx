@@ -2509,22 +2509,25 @@ export function Workspace() {
       ),
     [selected],
   );
+  const pendingNavigation = !!(review.pendingId || review.pendingEndpoint);
   const currentFeedback =
     !sceneError &&
-    !review.pendingId &&
-    !review.pendingEndpoint &&
+    !pendingNavigation &&
     feedback?.key === presentationKey(state)
       ? feedback
       : null;
   const ready = !!currentFeedback?.settled;
   const topicReturnAvailable = ready || (!!sceneError && !review.pendingTour);
   const roomListAvailable = state.level === "room" && (ready || !!sceneError);
+  const recordReturnAvailable = topicReturnAvailable && !pendingNavigation;
+  const airflowReturnAvailable = airflowOrigin?.outlet
+    ? recordReturnAvailable
+    : ready;
   const canReturnToScope = (level?: typeof state.level) =>
-    level === "room" ? topicReturnAvailable : ready;
+    level === "room" ? topicReturnAvailable : recordReturnAvailable;
   // 机房已接手浏览时先恢复专题。镜头仍可在后台归位，不能再覆盖下一次操作。
-  const roomTopicArrived =
-    state.level === "room" && !review.pendingId && !review.pendingEndpoint;
-  const topicPanelsAvailable = ready || roomListAvailable;
+  const roomTopicArrived = state.level === "room" && !pendingNavigation;
+  const topicPanelsAvailable = recordReturnAvailable || roomListAvailable;
   const requestTopicRoom = (id = "room-01") =>
     control({
       type: "return-room-list",
@@ -2538,8 +2541,7 @@ export function Workspace() {
     deviceById(review.pendingId) &&
     !review.pendingTour
   );
-  const canReturnToList =
-    ready || (!!sceneError && !review.pendingId && !review.pendingEndpoint);
+  const roomSearchBlocked = pendingNavigation && !topicReturnAvailable;
   const roomListReturnStatus = returningToRoomList
     ? state.level === "room"
       ? "正在切回机房视角"
@@ -2784,7 +2786,9 @@ export function Workspace() {
     if (
       !portReturning ||
       !portVisit ||
-      !(portVisit.level === "room" ? roomTopicArrived : ready) ||
+      !(portVisit.level === "room"
+        ? roomTopicArrived
+        : recordReturnAvailable) ||
       state.level !== portVisit.level
     )
       return;
@@ -2838,7 +2842,7 @@ export function Workspace() {
   }, [
     portReturning,
     portVisit,
-    ready,
+    recordReturnAvailable,
     roomTopicArrived,
     state.level,
     state.doorOpen,
@@ -2848,7 +2852,7 @@ export function Workspace() {
     const target = portReturnFocus.current;
     if (
       !target ||
-      !(ready || roomTopicArrived) ||
+      !(recordReturnAvailable || roomTopicArrived) ||
       selected !== target.check.switchId ||
       review.analysis
     )
@@ -2880,7 +2884,7 @@ export function Workspace() {
   }, [
     portVisit,
     portCheck,
-    ready,
+    recordReturnAvailable,
     roomTopicArrived,
     selected,
     review.analysis,
@@ -3198,7 +3202,7 @@ export function Workspace() {
     if (
       !pduReturning ||
       powerViewPaired ||
-      !ready ||
+      !recordReturnAvailable ||
       review.analysis ||
       selected !== pduInspection?.pduId ||
       state.selected !== selected ||
@@ -3224,7 +3228,7 @@ export function Workspace() {
   }, [
     pduReturning,
     powerViewPaired,
-    ready,
+    recordReturnAvailable,
     selected,
     review.analysis,
     pduInspection?.pduId,
@@ -3413,7 +3417,7 @@ export function Workspace() {
     spaceRange?.last,
   ]);
   const returnBlanking = () => {
-    if (!blankingVisit || !ready) return;
+    if (!blankingVisit || !recordReturnAvailable) return;
     const origin = blankingVisit;
     control({ type: "pick", id: origin.selected });
     control({ type: "layer", layer: origin.layer });
@@ -3884,7 +3888,7 @@ export function Workspace() {
   }, [rackDeviceVisit, nav, control, dispatch]);
   const returnRoomSearch = () => {
     const origin = roomSearchOrigin;
-    if (!origin || review.pendingId || review.pendingEndpoint) return;
+    if (!origin || roomSearchBlocked) return;
     setRoomSearchOrigin(null);
     roomSearchFocus.current = origin;
     inspectionFocus.current = null;
@@ -3899,7 +3903,7 @@ export function Workspace() {
     restoreListPanels(origin.inspector, origin.sceneNav);
     control({ type: "analysis", value: false });
     control({ type: "layer", layer: origin.layer });
-    control({ type: "return-room-list", id: origin.id, level: "room" });
+    requestTopicRoom(origin.id);
   };
   const selectObject = useCallback(
     (id: string, enter = false) => {
@@ -4376,7 +4380,7 @@ export function Workspace() {
     openObjectDetails();
   };
   const returnEnvironmentRoster = () => {
-    if (!probeRosterVisit || !ready) return;
+    if (!probeRosterVisit || !recordReturnAvailable) return;
     const origin = probeRosterVisit;
     setProbeRosterVisit(null);
     setProbeRosterReturn(origin);
@@ -4557,7 +4561,7 @@ export function Workspace() {
     if (!visit) return;
     setOutletNetworkVisit(null);
     setPowerOverviewReturning(true);
-    control({ type: "return-room-list", id: visit.id, level: "room" });
+    requestTopicRoom(visit.id);
     control({ type: "layer", layer: "power" });
     control({ type: "analysis", value: false });
     setMetric("power");
@@ -4847,7 +4851,7 @@ export function Workspace() {
     networkControlFocus.current = "branch";
   };
   const returnOutletNetwork = () => {
-    if (!ready || !outletNetworkVisit) return;
+    if (!recordReturnAvailable || !outletNetworkVisit) return;
     const { input, outlet } = outletNetworkVisit;
     setOutletNetworkVisit(null);
     setPendingNetworkOutlet(null);
@@ -4921,7 +4925,7 @@ export function Workspace() {
     const destination = networkMapVisit?.selection ?? networkMapSelection;
     setNetworkMapReturning(true);
     setPortVisit(null);
-    control({ type: "return-room-list", id: destination, level: "room" });
+    requestTopicRoom(destination);
     control({ type: "layer", layer: "overview" });
     control({ type: "analysis", value: false });
     setRackView("network");
@@ -4976,7 +4980,7 @@ export function Workspace() {
         layer === airflowOrigin.layer &&
         selected === airflowOrigin.selected
       ) {
-        if (!ready) return;
+        if (!airflowReturnAvailable) return;
         if (!airflowOrigin.outlet) {
           const panel = inspectorRef.current;
           const button =
@@ -5007,13 +5011,14 @@ export function Workspace() {
     airflowOrigin,
     returningFromAirflow,
     ready,
+    airflowReturnAvailable,
     state.level,
     layer,
     selected,
     activeAirflowVisit,
   ]);
   const returnFromRoomAirflow = () => {
-    if (!ready || !airflowOrigin) return;
+    if (!airflowReturnAvailable || !airflowOrigin) return;
     setReturningFromAirflow(true);
     setAirflowVisit(null);
     setAirflowResponse(null);
@@ -5039,12 +5044,14 @@ export function Workspace() {
   };
   const showAirflow = (
     id: string,
-    entry?: "scene" | "details",
+    entry?: "scene" | "details" | "return",
     outlet?: OutletAirflowOrigin,
   ) => {
-    const rememberCloseUp = entry && state.level !== "room";
+    const rememberCloseUp =
+      entry && entry !== "return" && state.level !== "room";
     const target = roomAirflowTarget(id, state.deviceId);
-    if (!target || !ready) return;
+    if (!target || !(entry === "return" ? recordReturnAvailable : ready))
+      return;
     if (rememberCloseUp) {
       const {
         level,
@@ -5568,7 +5575,7 @@ export function Workspace() {
     />
   );
   const returnSpaceInspection = () => {
-    if (!spaceVisit || !ready) return;
+    if (!spaceVisit || !recordReturnAvailable) return;
     const origin = spaceVisit;
     setSpaceReturning(true);
     setAirflowVisit(null);
@@ -5600,7 +5607,7 @@ export function Workspace() {
     ) {
       setSpaceReturning(false);
       setSpaceVisit(null);
-    } else if (ready && state.level === "rack") {
+    } else if (recordReturnAvailable && state.level === "rack") {
       if (state.doorOpen !== spaceVisit.doorOpen) {
         dispatch({ type: "door", open: spaceVisit.doorOpen });
         return;
@@ -5620,7 +5627,7 @@ export function Workspace() {
   }, [
     spaceReturning,
     spaceVisit,
-    ready,
+    recordReturnAvailable,
     state.level,
     state.doorOpen,
     state.rearDoorOpen,
@@ -5690,9 +5697,21 @@ export function Workspace() {
       setInletReturn(null);
     }
   }, [inletReturning, roomListAvailable, state.level, review.pendingId]);
+  const returningToRackRecord =
+    portReturning ||
+    pduReturning ||
+    sourceReturning ||
+    peakReturning ||
+    spaceReturning;
   useEffect(() => {
     if (sceneError) {
-      if (review.pendingId === "room-01" && !review.pendingTour)
+      if (
+        review.pendingId &&
+        returningToRackRecord &&
+        review.pendingId !== "room-01"
+      )
+        control({ type: "return-rack-without-renderer" });
+      else if (review.pendingId === "room-01" && !review.pendingTour)
         control({ type: "return-room-without-renderer" });
       return;
     }
@@ -5711,6 +5730,7 @@ export function Workspace() {
     feedback,
     state,
     returningToRoomList,
+    returningToRackRecord,
     sceneError,
     review.pendingTour,
   ]);
@@ -6235,9 +6255,23 @@ export function Workspace() {
     />
   );
   const currentAirflowRoute = airflow?.routes[0];
+  const recordedAirflowView =
+    airflowViewRequest?.restoreRecord &&
+    airflowViewRequest.deviceId === currentAirflowRoute?.deviceId
+      ? airflowViewRequest.view
+      : null;
+  // 重建开始时引擎会清空取景。面板沿用返回记录，直到引擎接回同一视角。
+  const airflowDetailView = airflowStageView ?? recordedAirflowView;
+  useEffect(() => {
+    if (
+      airflowViewRequest?.restoreRecord &&
+      airflowViewRequest.deviceId !== locatedCoolingDevice
+    )
+      setAirflowViewRequest(null);
+  }, [airflowViewRequest, locatedCoolingDevice]);
   const terminalDrainView =
-    airflowStageView === "terminals" || airflowStageView === "terminal-face"
-      ? airflowStageView
+    airflowDetailView === "terminals" || airflowDetailView === "terminal-face"
+      ? airflowDetailView
       : null;
   const terminalDrainLink =
     terminalDrainView &&
@@ -6261,25 +6295,25 @@ export function Workspace() {
     requestCrossing(drainJointInspection("cabinet"));
   };
   const returnCoolingDrainAirflow = () => {
-    if (!ready || !coolingVisit || !activeCoolingDrain) return;
+    if (!recordReturnAvailable || !coolingVisit || !activeCoolingDrain) return;
     const {
       link: { deviceId, sourceId },
       view,
     } = activeCoolingDrain;
     setCoolingDrainVisit(null);
     control({ type: "analysis", value: false });
-    showAirflow(deviceId);
+    showAirflow(deviceId, "return");
     pick(sourceId);
     setCoolingVisit({
       ...coolingVisit,
       locatedEndpoint: { id: sourceId, deviceId },
     });
-    setAirflowViewRequest({ view, deviceId });
+    setAirflowViewRequest({ view, deviceId, restoreRecord: true });
     setAirflowExplanation("drain");
   };
   const airflowInspector = airflow && (
     <AirflowDetails
-      view={airflowStageView}
+      view={airflowDetailView}
       snapshot={airflow}
       selected={selected}
       ready={ready}
@@ -6584,7 +6618,7 @@ export function Workspace() {
     taskReturns.push({
       group: "机房气流往返",
       label: `← 返回 ${destination}`,
-      disabled: !ready || returningFromAirflow,
+      disabled: !airflowReturnAvailable || returningFromAirflow,
       onReturn: returnFromRoomAirflow,
     });
   }
@@ -6592,7 +6626,7 @@ export function Workspace() {
     taskReturns.push({
       group: "安装图封板段往返",
       label: `← 返回 ${rackById(blankingVisit.rackId)?.name.split(" ")[0]} 安装图 · ${spaceRangeLabel(blankingVisit)} 封板段`,
-      disabled: !ready,
+      disabled: !recordReturnAvailable,
       onReturn: returnBlanking,
     });
   }
@@ -6602,7 +6636,7 @@ export function Workspace() {
       group: "插座与网络往返",
       label: `← 返回原插座 · ${pduName(input.pduId)} · ${String(input.outlet).padStart(2, "0")}`,
       caption: `← 原插座 · ${pduName(input.pduId)} ${String(input.outlet).padStart(2, "0")}`,
-      disabled: !ready,
+      disabled: !recordReturnAvailable,
       onReturn: returnOutletNetwork,
       end: {
         label: "结束插座与网络往返",
@@ -6623,7 +6657,7 @@ export function Workspace() {
     taskReturns.push({
       group: "插座核对往返",
       label: `← 返回 ${pduName(pduId)} · 插座 ${String(outlet).padStart(2, "0")}`,
-      disabled: !ready || pduReturning,
+      disabled: !recordReturnAvailable || pduReturning,
       onReturn: () => {
         setPduReturning(true);
         focus(pduId);
@@ -6696,7 +6730,7 @@ export function Workspace() {
     taskReturns.push({
       group: "安装范围核查往返",
       label: `← 返回${rackRangeName} 核查`,
-      disabled: !ready || spaceReturning,
+      disabled: !recordReturnAvailable || spaceReturning,
       onReturn: returnSpaceInspection,
       end: {
         label: "结束范围占用检视",
@@ -6733,7 +6767,7 @@ export function Workspace() {
         ? undefined
         : `← 服务范围 · ${device ?? rackById(coolingVisit.rackId)?.name}`,
       disabled:
-        !(activeCoolingDrain ? ready : topicReturnAvailable) ||
+        !(activeCoolingDrain ? recordReturnAvailable : topicReturnAvailable) ||
         coolingReturning,
       onReturn: activeCoolingDrain
         ? returnCoolingDrainAirflow
@@ -6757,7 +6791,7 @@ export function Workspace() {
     taskReturns.push({
       group: "环境测点对照往返",
       label: `← 返回起点 · ${environmentProbe(pairedEnvironment.firstId)!.fixture.name}`,
-      disabled: !ready,
+      disabled: !recordReturnAvailable,
       onReturn: returnEnvironmentPair,
     });
   }
@@ -6765,7 +6799,7 @@ export function Workspace() {
     taskReturns.push({
       group: "机房环境测点往返",
       label: `← 返回测点名单 · ${environmentProbe(probeRosterVisit.id)!.fixture.name}`,
-      disabled: !ready,
+      disabled: !recordReturnAvailable,
       onReturn: returnEnvironmentRoster,
     });
   }
@@ -6776,7 +6810,7 @@ export function Workspace() {
       label: powerOverviewVisit.feeder
         ? `← 返回配电出线 ${pduById(powerLinkById(powerOverviewVisit.feeder.linkId)!.pduId)!.sourcePort}`
         : "← 返回机房功耗对照",
-      disabled: !canReturnToList || powerOverviewReturning,
+      disabled: !topicReturnAvailable || powerOverviewReturning,
       onReturn: returnPowerOverview,
       end: {
         label: "结束功耗对照往返",
@@ -6792,7 +6826,7 @@ export function Workspace() {
       label: originalNetworkLink
         ? `← 返回 ${deviceById(originalNetworkLink.source)!.name} · 接入 ${switchRole(originalNetworkLink.target)}`
         : "← 返回机房接入图",
-      disabled: !canReturnToList || networkMapReturning,
+      disabled: !topicReturnAvailable || networkMapReturning,
       onReturn: returnNetworkMap,
     });
   }
@@ -6821,7 +6855,7 @@ export function Workspace() {
       disabled:
         !(activeInletAirflowVisit
           ? topicReturnAvailable
-          : canReturnToList || returningAcrossRacks) ||
+          : topicReturnAvailable || returningAcrossRacks) ||
         inletReturning ||
         inletAirflowReturning,
       escapeReturns: true,
@@ -6846,9 +6880,8 @@ export function Workspace() {
       roomPath: true,
       group: "机房空间核查往返",
       label: `← ${spaceVisit ? `机房 · ${spaceRangeLabel(comparisonVisit.range)}` : roomRangeName}`,
-      disabled: !canReturnToList || spaceReturning,
+      disabled: !topicReturnAvailable || spaceReturning,
       onReturn: () => {
-        if (review.pendingId || review.pendingEndpoint) return;
         const origin = comparisonVisit;
         setComparisonReturnSelection(origin.range.rackId);
         comparisonDetailsFocus.current = false;
@@ -6872,11 +6905,7 @@ export function Workspace() {
         setComparisonFocus(true);
         control({ type: "analysis", value: false });
         control({ type: "layer", layer: origin.layer });
-        control({
-          type: "return-room-list",
-          id: origin.range.rackId,
-          level: "room",
-        });
+        requestTopicRoom(origin.range.rackId);
       },
     });
   }
@@ -6885,17 +6914,16 @@ export function Workspace() {
       roomPath: true,
       group: "告警排查往返",
       label: `← 返回告警列表 · ${deviceById(activeAlarmVisit.id)?.name}`,
-      disabled: !canReturnToList,
+      disabled: !topicReturnAvailable,
       escapeReturns: true,
       onReturn: () => {
-        if (review.pendingId || review.pendingEndpoint) return;
         const origin = activeAlarmVisit;
         clearInletInspection();
         inspectionFocus.current = null;
         setAlarmReturn({
           camera: origin.camera ? { ...origin.camera, direct: true } : null,
         });
-        control({ type: "return-room-list", id: origin.id, level: "room" });
+        requestTopicRoom(origin.id);
         control({ type: "layer", layer: "alarms" });
         control({ type: "analysis", value: false });
         setMetric("temperature");
@@ -6945,7 +6973,7 @@ export function Workspace() {
           roomPath: true,
           group: "机房名单往返",
           label: `← 返回${roomSearchOrigin.view === "airflow" ? "气流路径" : "机房名单"} · ${deviceById(roomSearchOrigin.id)?.name ?? rackById(roomSearchOrigin.rackId)!.name}`,
-          disabled: !!review.pendingId || !!review.pendingEndpoint,
+          disabled: roomSearchBlocked,
           escapeReturns: true,
           onReturn: returnRoomSearch,
         }
@@ -7787,7 +7815,9 @@ export function Workspace() {
               selected={selected}
               ready={ready}
               visible={nav}
-              returningId={probeRosterReturn?.id}
+              returningId={
+                recordReturnAvailable ? probeRosterReturn?.id : undefined
+              }
               scroll={probeRosterScroll}
               onQuery={setProbeRosterQuery}
               onInspect={inspectEnvironmentRoster}
@@ -8024,7 +8054,7 @@ export function Workspace() {
           ) : state.level === "rack" && navigationView === "installation" ? (
             <RackInstallation
               resultRef={alarmResultRef}
-              restoreBlanking={blankingRestore}
+              restoreBlanking={recordReturnAvailable ? blankingRestore : null}
               onBlankingFocus={finishBlankingFocus}
               onBlanking={(first, last, scroll) => {
                 const rackId = rackForDevice(state.deviceId).id;
@@ -8574,7 +8604,15 @@ export function Workspace() {
             }
             airflow={airflow}
             airflowViewRequest={airflowViewRequest}
-            onAirflowViewChange={setAirflowStageView}
+            onAirflowViewChange={(view) => {
+              setAirflowStageView(view);
+              if (view)
+                setAirflowViewRequest((current) =>
+                  current?.restoreRecord && current.view === view
+                    ? null
+                    : current,
+                );
+            }}
             onExplainAirflow={() => {
               takeover();
               control({ type: "analysis", value: false });

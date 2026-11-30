@@ -59,10 +59,10 @@ export function useAirflowWorkspace({
     sliceControls,
     setSliceControls,
     panel,
-    observe(route: AirflowRoute, next: AirflowView) {
+    observe(route: AirflowRoute, next: AirflowView, focusControl = true) {
       onTakeover();
       onStopOrbit();
-      focus.current = "view";
+      focus.current = focusControl ? "view" : null;
       engine.current?.observeAirflow(route, next);
       if (engine.current) onView(engine.current.currentView);
     },

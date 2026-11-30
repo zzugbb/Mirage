@@ -63,7 +63,7 @@ export function AirflowDetails({
     const details = endpoints.current;
     if (revealRequested === "drain") {
       const button = drainButton.current;
-      if (!ready || !button) return;
+      if (!button) return;
       if (view === "terminals" && details) details.open = true;
       button.scrollIntoView({ block: "nearest" });
       button.focus({ preventScroll: true });
@@ -102,7 +102,11 @@ export function AirflowDetails({
   const tray = view === "return-tray" ? airflowReturnTray(route) : null;
   const face = view === "terminal-face" ? coolingTerminalFace(route) : null;
   const drainAction = onDrain && (
-    <button ref={drainButton} disabled={!ready} onClick={onDrain}>
+    <button
+      ref={drainButton}
+      aria-disabled={!ready}
+      onClick={() => ready && onDrain()}
+    >
       核对同柜排水接合 ↗
     </button>
   );

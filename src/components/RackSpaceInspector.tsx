@@ -288,10 +288,10 @@ export function RackSpaceInspector({
           {result.conflicts.map((d) => (
             <button
               key={d.id}
-              disabled={!ready}
+              aria-disabled={!ready}
               data-space-device={d.id}
               data-current-segment={d.id === segmentId || undefined}
-              onClick={() => onDevice(d.id, "list")}
+              onClick={() => ready && onDevice(d.id, "list")}
               aria-label={`查看冲突设备 ${d.name}`}
             >
               {d.name} <span>{spaceRangeLabel(d)} ↗</span>
