@@ -973,7 +973,7 @@ export function Workspace() {
   const [revision, setRevision] = useState(0);
   const [phase, setPhase] = useState<PresentationPhase>("closed");
   const [sceneError, setSceneError] = useState("");
-  const [roomReturnView, setRoomReturnView] = useState<{
+  const [pendingReturnView, setPendingReturnView] = useState<{
     selected: string;
     layer: typeof layer;
     camera: TaskViewMemory | null;
@@ -1374,6 +1374,7 @@ export function Workspace() {
     null,
   );
   const crossingReturning = useRef(false);
+  const returningToTrayMountEntry = useRef(false);
   const crossingInspectPending = useRef<
     boolean | HTMLSelectElement | HTMLButtonElement | HTMLInputElement
   >(false);
@@ -1474,12 +1475,30 @@ export function Workspace() {
         )
       : null;
   const [pduReturning, setPduReturning] = useState(false);
+  const outletDeparture = useRef<{
+    pduId: string;
+    outlet: number;
+    camera: TaskViewMemory | null;
+  } | null>(null);
+  const rememberOutletView = (visit: PduInspection | null) => {
+    if (
+      visit?.outlet != null &&
+      state.level === "rack" &&
+      selected === visit.pduId
+    )
+      outletDeparture.current = {
+        pduId: visit.pduId,
+        outlet: visit.outlet,
+        camera: captureTaskView.current?.("rack") ?? null,
+      };
+  };
   useEffect(() => {
     if (
       !pduInspection ||
       !pduInspectionIncludes(pduInspection, selected, state.deviceId)
     ) {
       setPduReturning(false);
+      outletDeparture.current = null;
       if (pduInspection) setPduInspection(null);
     }
   }, [pduInspection, selected, state.deviceId]);
@@ -1724,6 +1743,7 @@ export function Workspace() {
   const [networkMapVisit, setNetworkMapVisit] = useState<{
     camera: TaskViewMemory | null;
     linkId: string | null;
+    markerCleared?: boolean;
     powerBranchId?: string;
     selection: string;
     scope: NetworkOverviewScope;
@@ -1734,6 +1754,9 @@ export function Workspace() {
     inspector: boolean;
   } | null>(null);
   const originalNetworkLink = networkLinkById(networkMapVisit?.linkId ?? null);
+  const returnNetworkMark = networkMapVisit?.markerCleared
+    ? null
+    : (originalNetworkLink?.id ?? null);
   const networkTrace = networkLinkById(activeNetworkLink);
   const [patchEntry, setPatchEntry] = useState<{ doorOpen: boolean } | null>(
     null,
@@ -2809,7 +2832,7 @@ export function Workspace() {
       return;
     }
     if (portVisit.level === "room")
-      setRoomReturnView({
+      setPendingReturnView({
         selected: portVisit.check.switchId,
         layer: "overview",
         camera: portVisit.camera,
@@ -2932,7 +2955,7 @@ export function Workspace() {
     if (
       !smokeVisit ||
       !smokeReturning ||
-      !ready ||
+      !recordReturnAvailable ||
       state.level !== "room" ||
       selected !== smokeVisit.id
     )
@@ -2948,9 +2971,15 @@ export function Workspace() {
     setSmokeVisit(null);
     setSmokeReturning(false);
     setSmokeRestore(true);
-  }, [smokeVisit, smokeReturning, ready, state.level, selected]);
+  }, [
+    smokeVisit,
+    smokeReturning,
+    recordReturnAvailable,
+    state.level,
+    selected,
+  ]);
   useEffect(() => {
-    if (!smokeRestore || !ready) return;
+    if (!smokeRestore || !recordReturnAvailable) return;
     const frame = requestAnimationFrame(() => {
       const entry =
         document.querySelector<HTMLButtonElement>("[data-smoke-start]");
@@ -2961,7 +2990,7 @@ export function Workspace() {
       setSmokeRestore(false);
     });
     return () => cancelAnimationFrame(frame);
-  }, [smokeRestore, ready, review.analysis, inspector]);
+  }, [smokeRestore, recordReturnAvailable, review.analysis, inspector]);
   useEffect(() => {
     if (
       inletInspection &&
@@ -3022,7 +3051,7 @@ export function Workspace() {
     )
       return;
     const evidence = inletAirflowVisit.evidence;
-    setRoomReturnView({
+    setPendingReturnView({
       selected: evidence?.selected ?? inletAirflowVisit.id,
       layer,
       camera: inletAirflowVisit.camera,
@@ -3093,7 +3122,7 @@ export function Workspace() {
   }, [alarmVisit, activeAlarmVisit, ready, selected]);
   useLayoutEffect(() => {
     if (!layoutReturning || !layoutVisit || !roomTopicArrived) return;
-    setRoomReturnView({
+    setPendingReturnView({
       selected: layoutVisit.id,
       layer: layoutVisit.layer,
       camera: layoutVisit.origin.camera,
@@ -3226,6 +3255,7 @@ export function Workspace() {
       if (button.bottom <= bounds.top || button.top >= bounds.bottom)
         row.scrollIntoView({ block: "nearest" });
     }
+    outletDeparture.current = null;
     setPduReturning(false);
   }, [
     pduReturning,
@@ -3301,7 +3331,20 @@ export function Workspace() {
   }, [selected, activeNetworkLink, ready, portCheck]);
   useEffect(() => {
     const pending = crossingInspectPending.current;
-    if (!pending || !crossing || !ready) return;
+    if (!pending || !crossing) return;
+    if (
+      returningToTrayMountEntry.current &&
+      recordReturnAvailable &&
+      (crossing.kind === "tray-bay" || crossing.kind === "tray-support")
+    ) {
+      returningToTrayMountEntry.current = false;
+      crossingInspectPending.current = false;
+      inspectorRef.current
+        ?.querySelector<HTMLElement>("[data-tray-mount-entry]")
+        ?.focus();
+      return;
+    }
+    if (!ready) return;
     if (typeof pending !== "boolean" && pending.isConnected) {
       if (
         document.activeElement === document.body ||
@@ -3324,7 +3367,7 @@ export function Workspace() {
     }
     details.focus({ preventScroll: true });
     crossingInspectPending.current = false;
-  }, [crossing, ready]);
+  }, [crossing, ready, recordReturnAvailable]);
   useEffect(() => {
     if (!crossingReturning.current || crossing || !ready) return;
     crossingReturning.current = false;
@@ -3748,7 +3791,7 @@ export function Workspace() {
   );
   const signal = signalStyles[signalFor(reading)];
   const returnAirflowResponse = () => {
-    if (!activeAirflowResponse || !ready) return;
+    if (!activeAirflowResponse || !recordReturnAvailable) return;
     const origin = activeAirflowResponse;
     responsePreserveView.current?.();
     responsePreserveView.current = null;
@@ -3759,7 +3802,7 @@ export function Workspace() {
     setNav(origin.nav);
   };
   useEffect(() => {
-    if (!ready || responseReturnScroll.current === null) return;
+    if (!recordReturnAvailable || responseReturnScroll.current === null) return;
     const timer = window.setTimeout(() => {
       if (inspectorRef.current)
         inspectorRef.current.scrollTop = responseReturnScroll.current ?? 0;
@@ -3777,7 +3820,7 @@ export function Workspace() {
       responseReturnScroll.current = null;
     }, 120);
     return () => clearTimeout(timer);
-  }, [ready, activeAirflowResponse, inspector, nav]);
+  }, [recordReturnAvailable, activeAirflowResponse, inspector, nav]);
   const dispatch = useCallback(
     (action: Action) => control({ type: "scene", action }),
     [],
@@ -4294,7 +4337,7 @@ export function Workspace() {
   };
   useLayoutEffect(() => {
     if (!aisleReturning || !aisleVisit || !roomTopicArrived) return;
-    setRoomReturnView({
+    setPendingReturnView({
       selected: aisleVisit.rackId,
       layer: aisleVisit.layer,
       camera: aisleVisit.camera,
@@ -4863,6 +4906,7 @@ export function Workspace() {
       !networkContextIncludes(input.deviceId, input.deviceId, branchId)
     )
       return;
+    rememberOutletView(outlet);
     setOutletNetworkVisit({ outlet, input, branchId });
     setNetworkMapVisit(null);
     setPortCheck(null);
@@ -4911,10 +4955,13 @@ export function Workspace() {
         : null;
     });
     setNetworkLinkId(id);
-    if (!id) setNetworkMapVisit(null);
+    setNetworkMapVisit(
+      (visit) => visit && { ...visit, markerCleared: id === null },
+    );
   };
   const clearNetworkInspection = () => {
     changeNetworkTrace(null);
+    setNetworkMapVisit(null);
     setNetworkMapReturning(false);
     setPortCheck(null);
     setPortVisit(null);
@@ -4962,7 +5009,7 @@ export function Workspace() {
       networkMapFocus.current =
         networkMapVisit.linkId ?? networkMapVisit.selection;
     }
-    setNetworkLinkId(networkMapVisit?.linkId ?? null);
+    setNetworkLinkId(returnNetworkMark);
     setInspector(
       !!networkMapVisit?.inspector &&
         !matchMedia("(max-width: 1099px)").matches,
@@ -6606,6 +6653,7 @@ export function Workspace() {
         else takeover();
       }}
       onInspect={(linkId) => {
+        rememberOutletView(pduInspection);
         control({ type: "inspect-power-input", linkId });
         setQuery("");
         setFilter("all");
@@ -7167,6 +7215,10 @@ export function Workspace() {
     registerReturn ||
     aisleReturn ||
     alarmReturn ||
+    (pduReturning &&
+      outletDeparture.current?.pduId === pduInspection?.pduId &&
+      outletDeparture.current?.outlet === pduInspection?.outlet &&
+      outletDeparture.current) ||
     (portReturning && portVisit) ||
     (networkMapReturning && networkMapVisit) ||
     (comparisonReturning && comparisonVisit) ||
@@ -7193,33 +7245,45 @@ export function Workspace() {
         coolingReturning ||
         peakReturning ||
         sourceReturning));
+  const lastReturnCamera = useRef<TaskViewMemory | null>(null);
   useEffect(() => {
-    if (sceneError && returningToRoomTopic) {
+    const completed = lastReturnCamera.current;
+    lastReturnCamera.current = taskReturn?.camera ?? null;
+    if (sceneError && completed?.level === state.level && !taskReturn) {
+      // 记录已交还侧栏，出发镜头仍要留到同一对象的三维重建完成。
+      setPendingReturnView({ selected, layer, camera: completed });
+    } else if (sceneError && returningToRoomTopic) {
       // 名单已能独立浏览，出发镜头留给同一任务的下一次三维重建。
-      setRoomReturnView(
+      setPendingReturnView(
         (current) =>
           current ?? { selected, layer, camera: taskReturn?.camera ?? null },
       );
     } else if (
-      roomReturnView &&
+      pendingReturnView &&
       (ready ||
-        roomReturnView.selected !== selected ||
-        roomReturnView.layer !== layer)
+        pendingReturnView.selected !== selected ||
+        pendingReturnView.layer !== layer ||
+        (pendingReturnView.camera &&
+          pendingReturnView.camera.level !== state.level))
     ) {
-      setRoomReturnView(null);
+      setPendingReturnView(null);
     }
   }, [
     sceneError,
     returningToRoomTopic,
+    state.level,
     selected,
     layer,
     taskReturn,
     ready,
-    roomReturnView,
+    pendingReturnView,
   ]);
-  const currentRoomReturnView =
-    roomReturnView?.selected === selected && roomReturnView.layer === layer
-      ? roomReturnView
+  const currentReturnView =
+    pendingReturnView?.selected === selected &&
+    pendingReturnView.layer === layer &&
+    (!pendingReturnView.camera ||
+      pendingReturnView.camera.level === state.level)
+      ? pendingReturnView
       : null;
   const scenePath = getPath(state);
   const upperPath = campusScope
@@ -7932,9 +7996,7 @@ export function Workspace() {
               rackId={networkMapRack}
               query={networkMapQuery}
               activeLink={
-                networkMapReturning
-                  ? (networkMapVisit?.linkId ?? null)
-                  : activeNetworkLink
+                networkMapReturning ? returnNetworkMark : activeNetworkLink
               }
               selected={selected}
               scroll={networkMapScroll}
@@ -8531,7 +8593,7 @@ export function Workspace() {
           <ReviewScene
             suspended={!!campusScope}
             captureTaskView={captureTaskView}
-            taskReturn={taskReturn ?? currentRoomReturnView}
+            taskReturn={taskReturn ?? currentReturnView}
             rangeViewCommand={rangeViewCommand}
             onRangeViewChange={(side, segmentId) => {
               setRangeView(side);
@@ -8830,8 +8892,8 @@ export function Workspace() {
             onFocus={focusSceneSelection}
             onPhase={setPhase}
             error={
-              sceneError && currentRoomReturnView
-                ? `设备归位已中断，可继续浏览机房和上层空间。${sceneError}`
+              sceneError && currentReturnView
+                ? `三维归位已中断，可继续查阅当前记录。${sceneError}`
                 : sceneError
             }
             onError={setSceneError}
@@ -8878,11 +8940,12 @@ export function Workspace() {
                   origin={smokeVisit.id}
                   selected={selected}
                   ready={ready && !smokeReturning}
+                  canReturn={recordReturnAvailable && !smokeReturning}
                   onPreview={selectObject}
                   onLocate={() => focus(selected, { showDetails: false })}
                   onReturn={() => {
                     setSmokeReturning(true);
-                    if (smokeVisit.camera) pick(smokeVisit.id);
+                    if (smokeVisit.camera || sceneError) pick(smokeVisit.id);
                     else focus(smokeVisit.id);
                   }}
                   onEnd={() => {
@@ -10406,8 +10469,9 @@ export function Workspace() {
               <div className="smoke-inspection-entry">
                 <button
                   data-smoke-start
-                  disabled={!ready}
+                  aria-disabled={!ready}
                   onClick={() => {
+                    if (!ready) return;
                     setSmokeVisit({
                       camera: captureTaskView.current?.("room") ?? null,
                       id: selected,
@@ -10766,10 +10830,12 @@ export function Workspace() {
                     (crossing.kind === "tray-bay" ||
                       crossing.kind === "tray-support") && (
                       <button
-                        disabled={!ready}
-                        onClick={() =>
-                          requestCrossing(trayMountInspection(crossing))
-                        }
+                        data-tray-mount-entry
+                        aria-disabled={!ready}
+                        onClick={() => {
+                          if (ready)
+                            requestCrossing(trayMountInspection(crossing));
+                        }}
                       >
                         核对吊杆顶板安装 ↗
                       </button>
@@ -10778,12 +10844,17 @@ export function Workspace() {
                     <TrayMountDetails
                       mount={crossing}
                       ready={ready}
+                      canReturn={recordReturnAvailable}
                       onMount={(station, side) =>
                         requestCrossing(
                           trayMountInspection(crossing.source, station, side),
                         )
                       }
-                      onReturn={() => requestCrossing(crossing.source)}
+                      onReturn={() => {
+                        returningToTrayMountEntry.current = true;
+                        if (sceneError) setCrossing(crossing.source);
+                        requestCrossing(crossing.source);
+                      }}
                     />
                   )}
                   {!review.analysis &&
@@ -11169,6 +11240,7 @@ export function Workspace() {
                 {activeAirflowResponse ? (
                   <AirflowResponseAnalysis
                     target={activeAirflowResponse.target}
+                    canReturn={recordReturnAvailable}
                     time={state.time}
                     cycle={state.replayCycle}
                     reading={spatial.readings.get(

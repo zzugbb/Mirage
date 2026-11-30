@@ -432,6 +432,9 @@ export function ReviewScene({
   const recoveryPose = useRef<ReturnType<
     SceneEngine["captureRecoveryPose"]
   > | null>(null);
+  // 同一设施内往返时，记录还含所观察的跨段或气流端点。
+  const trayMountOrigin = useRef<typeof recoveryPose.current>(null);
+  const recordRecoveryPose = useRef<typeof recoveryPose.current>(null);
   const dataGeometry = useRef<ReviewDataGeometry | null>(null);
   const sliceEvidenceGeometry = useRef<SliceEvidenceGeometry | null>(null);
   const sliceGeometry = useRef<TemperatureSliceGeometry | null>(null);
@@ -511,7 +514,8 @@ export function ReviewScene({
     retryOrigin.current = null;
     const workspace = host.current?.closest("main");
     // 连按 Tab 到重试会经过筛选和专题按钮。还给开始这串按键时的控件。
-    const panels = ".study-navigation, .study-inspector";
+    const panels =
+      ".study-navigation, .study-inspector, [data-airflow-response-entry]";
     let tabOrigin: HTMLElement | null = null;
     const resetTabOrigin = () => {
       tabOrigin = null;
@@ -1055,10 +1059,14 @@ export function ReviewScene({
     visibleAirflow?.routes[0] && (
       <button
         data-airflow-response-entry
-        disabled={!sceneSettled}
+        aria-disabled={!sceneSettled || sceneOffline}
         onClick={() => {
+          if (!sceneSettled || sceneOffline) return;
+          const origin = engine.current?.captureRecoveryPose();
           const preserve = () => {
-            if (!flowView) engine.current?.preservePanelView();
+            if (origin && (recoveryPose.current || !engine.current))
+              recordRecoveryPose.current = origin;
+            else if (!flowView) engine.current?.preservePanelView();
           };
           preserve();
           onCompareAirflow(visibleAirflow.routes[0], preserve);
@@ -1253,7 +1261,10 @@ export function ReviewScene({
         setView(active!.currentView);
       };
       // 重建几何时沿用现有观察；重新触发进入动作会打开已收起的侧栏。
-      if (recoveryPose.current?.key === presentationKey(initial.current)) {
+      if (
+        (recordRecoveryPose.current ?? recoveryPose.current)?.key ===
+        presentationKey(initial.current)
+      ) {
         inletLines.update(inletView);
         environmentLines.update(environmentView);
         entranceLines.update(entranceView);
@@ -1328,7 +1339,10 @@ export function ReviewScene({
   }, [retry, onError]);
   useEffect(() => {
     // 连续重建失败后没有引擎可退出旧观察，改查其他范围时丢弃待恢复的姿态。
-    if (!engine.current) recoveryPose.current = null;
+    if (!engine.current) {
+      recoveryPose.current = null;
+      recordRecoveryPose.current = null;
+    }
   }, [
     layer,
     selectedId,
@@ -1827,7 +1841,19 @@ export function ReviewScene({
   }, [leakView, layer, state.level, selectedId]);
   useEffect(() => {
     const active = engine.current;
-    if (!active || !crossingCommand) return;
+    if (!crossingCommand) return;
+    const pair = crossingCommand.pair;
+    if (pair?.kind === "tray-mount" && crossing?.kind !== "tray-mount") {
+      trayMountOrigin.current = active?.captureRecoveryPose() ?? null;
+    } else if (
+      pair &&
+      pair === trayMountOrigin.current?.observations.crossingObservation?.pair
+    ) {
+      if (error) recordRecoveryPose.current = trayMountOrigin.current;
+      trayMountOrigin.current = null;
+      if (error) return;
+    } else if (pair?.kind !== "tray-mount") trayMountOrigin.current = null;
+    if (!active) return;
     if (crossingCommand.dismiss) active.clearCrossingView();
     else if (!crossingCommand.pair) active.restoreCrossingView();
     else if (layer === "overview") {
@@ -2237,13 +2263,15 @@ export function ReviewScene({
   useEffect(() => {
     const active = engine.current;
     if (!retry || !active) return;
-    if (recoveryPose.current) {
-      active.restoreRecoveryPose(recoveryPose.current);
-      recoveryPose.current = null;
-    } else if (startupView.current?.key === presentationKey(active.state)) {
+    const saved = recordRecoveryPose.current ?? recoveryPose.current;
+    if (startupView.current?.key === presentationKey(active.state)) {
       active.taskReturnView = null;
       active.view(startupView.current.view, startupView.current.focus);
+    } else if (!taskReturn?.camera && saved) {
+      active.restoreRecoveryPose(saved);
     }
+    recordRecoveryPose.current = null;
+    recoveryPose.current = null;
     startupView.current = null;
     setView(active.currentView);
     if (
@@ -2264,12 +2292,12 @@ export function ReviewScene({
   const camera = (next: View) => {
     onTakeover();
     setOrbit(false);
+    recordRecoveryPose.current = null;
     const framePair = next === "top" && !!comparison;
     if (
       engine.current &&
       (!error ||
-        (recoveryPose.current?.key === presentationKey(state) &&
-          !(state.level === "room" && taskReturn)))
+        (recoveryPose.current?.key === presentationKey(state) && !taskReturn))
     ) {
       engine.current.view(next, framePair);
       setView(engine.current.currentView);

@@ -18,6 +18,7 @@ export function AirflowResponseAnalysis({
   cycle,
   reading,
   ready,
+  canReturn,
   onSeek,
   onReturn,
 }: {
@@ -26,6 +27,7 @@ export function AirflowResponseAnalysis({
   cycle: number;
   reading: SpatialReading;
   ready: boolean;
+  canReturn: boolean;
   onSeek: (time: number) => void;
   onReturn: () => void;
 }) {
@@ -61,7 +63,7 @@ export function AirflowResponseAnalysis({
             ? " · 无当前进风"
             : ""}
         </small>
-        <button disabled={!ready} onClick={onReturn}>
+        <button disabled={!canReturn} onClick={onReturn}>
           ← 返回气流观察
         </button>
       </div>

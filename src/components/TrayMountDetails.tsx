@@ -5,11 +5,13 @@ type Mount = Extract<FixtureCrossing, { kind: "tray-mount" }>;
 export function TrayMountDetails({
   mount,
   ready,
+  canReturn,
   onMount,
   onReturn,
 }: {
   mount: Mount;
   ready: boolean;
+  canReturn: boolean;
   onMount: (station: number, side: -1 | 1) => void;
   onReturn: () => void;
 }) {
@@ -76,7 +78,7 @@ export function TrayMountDetails({
       <p>
         虚线为配置顶板参考面。接续座与吊杆同轴，顶板底座上表面到达参考面。安装座为原创布置示意，现场锚固和承载待核实。
       </p>
-      <button disabled={!ready} onClick={onReturn}>
+      <button disabled={!canReturn} onClick={onReturn}>
         {mount.source.kind === "tray-bay" ? "返回原支吊跨段" : "返回原端部支吊"}
       </button>
     </div>

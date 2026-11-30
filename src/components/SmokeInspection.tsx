@@ -5,6 +5,7 @@ export function SmokeInspectionControls({
   origin,
   selected,
   ready,
+  canReturn,
   onPreview,
   onLocate,
   onReturn,
@@ -13,6 +14,7 @@ export function SmokeInspectionControls({
   origin: string;
   selected: string;
   ready: boolean;
+  canReturn: boolean;
   onPreview: (id: string) => void;
   onLocate: () => void;
   onReturn: () => void;
@@ -33,7 +35,7 @@ export function SmokeInspectionControls({
       role="group"
       aria-label="烟感逐点核对"
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !ready) return;
+        if (event.key !== "Escape" || !canReturn) return;
         event.preventDefault();
         event.stopPropagation();
         onReturn();
@@ -58,10 +60,10 @@ export function SmokeInspectionControls({
       <button disabled={!ready} onClick={onLocate}>
         近看安装位
       </button>
-      <button disabled={!ready} onClick={onReturn}>
+      <button disabled={!canReturn} onClick={onReturn}>
         返回起点 · {start.name}
       </button>
-      <button disabled={!ready} onClick={onEnd}>
+      <button disabled={!canReturn} onClick={onEnd}>
         就地结束
       </button>
     </div>
