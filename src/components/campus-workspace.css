@@ -132,6 +132,9 @@
   color: #a3b9c7;
   font-size: 11px;
 }
+.campus-stage:has(.campus-render-status) .campus-entry-hint {
+  display: none;
+}
 .campus-camera,
 .campus-panel-switch {
   position: absolute;

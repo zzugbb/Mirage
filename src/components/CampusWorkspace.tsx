@@ -237,6 +237,7 @@ export function CampusWorkspace({
   const floorPlan = campusFloorPlan(scope.id);
   const floorArea = floorPlan?.areas.find(({ id }) => id === target.id);
   const sitePlan = campusSitePlan(scope.id);
+  const sceneEntry = children.find(canEnterSpace);
   const equipmentAccess =
     sitePlan?.equipmentAccess ??
     campusEquipmentAccess(
@@ -367,11 +368,14 @@ export function CampusWorkspace({
         />
         <div className="campus-stage-heading">
           <h1 id="campus-stage-title">{scope.name}</h1>
-          <span>
-            {scope.kind === "building"
-              ? "左侧楼梯和货梯连接 01、02 层"
-              : "原创样板 · 米制坐标"}
-          </span>
+          {sceneEntry ? (
+            <span className="campus-entry-hint">
+              双击{spaceKinds[sceneEntry.kind]}进入
+              {scope.kind === "building" && " · 左侧楼梯和货梯连接两层"}
+            </span>
+          ) : (
+            <span>原创样板 · 米制坐标</span>
+          )}
         </div>
         <div
           ref={switcher}
