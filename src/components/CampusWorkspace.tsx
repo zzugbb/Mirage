@@ -11,7 +11,6 @@ import {
 } from "../campus-layout";
 import type { SpatialReading } from "../spatial";
 import { CampusScene, type CampusCamera } from "./CampusScene";
-import "./campus-workspace.css";
 
 const spaceKinds = {
   campus: "园区",

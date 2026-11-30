@@ -286,6 +286,8 @@ export function ReviewScene({
   onFocus,
   onPhase,
   onFeedback,
+  error,
+  onError,
   shotRevision,
   tourShot,
   onTakeover,
@@ -406,6 +408,8 @@ export function ReviewScene({
   onFocus: () => void;
   onPhase: (phase: PresentationPhase) => void;
   onFeedback: (feedback: SceneFeedback) => void;
+  error: string;
+  onError: (message: string) => void;
   shotRevision: number;
   tourShot: { revision: number; view: View; focus: boolean } | null;
   onTakeover: () => void;
@@ -498,7 +502,6 @@ export function ReviewScene({
     onCrossingChange,
     onNetworkViewChange,
   };
-  const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const startupView = useRef<{
@@ -1061,7 +1064,7 @@ export function ReviewScene({
         (id, enter) => callbacks.current.onSelect(id, enter),
         (message) => {
           recoveryPose.current = active?.captureRecoveryPose() ?? null;
-          setError(message);
+          onError(message);
         },
         (phase) => callbacks.current.onPhase(phase),
         (feedback) => {
@@ -1237,11 +1240,11 @@ export function ReviewScene({
       setAssets({ ...active.assetLoader.state });
       engine.current = active;
       setSupported(active.pipeline.available);
-      setError("");
+      onError("");
     } catch {
       active?.dispose();
       active = null;
-      setError("三维场景启动失败，请检查 WebGL 2 与硬件加速。");
+      onError("三维场景启动失败，请检查 WebGL 2 与硬件加速。");
     }
     const visibility = () => {
       clockEpoch.current = performance.now();
@@ -1281,7 +1284,7 @@ export function ReviewScene({
       active?.dispose();
       engine.current = null;
     };
-  }, [retry]);
+  }, [retry, onError]);
   useEffect(() => {
     // 连续重建失败后没有引擎可退出旧观察，改查其他范围时丢弃待恢复的姿态。
     if (!engine.current) recoveryPose.current = null;

@@ -6,9 +6,46 @@
     <meta name="theme-color" content="#101c28" />
     <title>Mirage · 浮城 — 空间探索</title>
     <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="workspace-start">
+        <p role="status">正在载入三维工作区…</p>
+        <h1 role="alert" hidden>工作区载入失败</h1>
+        <button type="button" hidden>重新载入工作区</button>
+      </main>
+    </div>
+    <script>
+      {
+        const start = document.querySelector(".workspace-start");
+        const retry = start.querySelector("button");
+        const showFailure = () => {
+          start.querySelector("[role=status]").hidden = true;
+          start.querySelector("h1").hidden = false;
+          retry.hidden = false;
+          retry.focus();
+        };
+        retry.addEventListener("click", () => location.reload());
+        start.addEventListener("workspace-load-error", showFailure, {
+          once: true,
+        });
+        // 入口或其静态依赖下载失败时，应用代码还无法接管页面。
+        const entryFailed = (event) => {
+          if (
+            event.target instanceof HTMLScriptElement &&
+            event.target.type === "module"
+          )
+            showFailure();
+        };
+        window.addEventListener("error", entryFailed, true);
+        window.addEventListener(
+          "load",
+          () => window.removeEventListener("error", entryFailed, true),
+          { once: true },
+        );
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

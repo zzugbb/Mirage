@@ -1,4 +1,5 @@
 import { type CSSProperties } from "react";
+import campusModuleUrl from "./components/CampusWorkspace.tsx?module-url";
 import { campusById, campusPath, campusRoomId } from "./campus-layout";
 import { StudyReturns, type StudyReturn } from "./components/StudyReturns";
 import { clearSearchOnEscape } from "./search-keyboard";
@@ -467,6 +468,7 @@ import { observationColor } from "./scene/metric-color";
 import { budgetPercent, budgetRatio, budgetStateText } from "./power-budget";
 import { workspaceColors } from "./workspace-colors";
 import "./workspace-ui.css";
+import "./components/campus-workspace.css";
 
 const rackDeviceScrollSelector =
   ".rack-installation-scroll, .study-resource-list";
@@ -557,15 +559,17 @@ export function Workspace() {
   const [campusScope, setCampusScope] = useState<string | null>(null);
   const [CampusWorkspace, setCampusWorkspace] =
     useState<CampusWorkspaceComponent | null>(null);
-  const [campusLoadStatus, setCampusLoadStatus] = useState<
-    "loading" | "failed" | null
-  >(null);
+  const [campusLoad, setCampusLoad] = useState<{
+    scope: string;
+    failed: boolean;
+  } | null>(null);
   const requestedCampus = useRef<string | null>(null);
+  const campusFailures = useRef(0);
   const loadingCampusWorkspace = useRef(false);
   const cancelCampusNavigation = useCallback(() => {
     if (requestedCampus.current === null) return false;
     requestedCampus.current = null;
-    setCampusLoadStatus(null);
+    setCampusLoad(null);
     return true;
   }, []);
   useLayoutEffect(() => {
@@ -968,6 +972,7 @@ export function Workspace() {
   const [shot, setShot] = useState<WorkspaceShot>("overview");
   const [revision, setRevision] = useState(0);
   const [phase, setPhase] = useState<PresentationPhase>("closed");
+  const [sceneError, setSceneError] = useState("");
   const [feedback, setFeedback] = useState<SceneFeedback | null>(null);
   const latestFeedback = useRef(feedback);
   latestFeedback.current = feedback;
@@ -2500,6 +2505,7 @@ export function Workspace() {
     [selected],
   );
   const currentFeedback =
+    !sceneError &&
     !review.pendingId &&
     !review.pendingEndpoint &&
     feedback?.key === presentationKey(state)
@@ -3722,26 +3728,30 @@ export function Workspace() {
       return;
     }
     requestedCampus.current = id;
-    setCampusLoadStatus("loading");
+    setCampusLoad({ scope: id, failed: false });
     if (loadingCampusWorkspace.current) return;
     loadingCampusWorkspace.current = true;
-    void import("./components/CampusWorkspace").then(
-      (module) => {
+    const url = new URL(campusModuleUrl, document.baseURI);
+    // 同一文档会记住失败的模块请求，重试时使用这个构建的新请求地址。
+    if (campusFailures.current)
+      url.searchParams.set("retry", String(campusFailures.current));
+    void import(/* @vite-ignore */ url.href).then(
+      (module: typeof import("./components/CampusWorkspace")) => {
         const scope = requestedCampus.current;
         requestedCampus.current = null;
         loadingCampusWorkspace.current = false;
         setCampusWorkspace(() => module.CampusWorkspace);
-        setCampusLoadStatus(null);
+        setCampusLoad(null);
         if (scope) {
           takeover();
           setCampusScope(scope);
         }
       },
       () => {
-        const scope = requestedCampus.current;
-        requestedCampus.current = null;
+        campusFailures.current += 1;
         loadingCampusWorkspace.current = false;
-        if (scope) setCampusLoadStatus("failed");
+        if (requestedCampus.current)
+          setCampusLoad({ scope: requestedCampus.current, failed: true });
       },
     );
   };
@@ -7030,10 +7040,13 @@ export function Workspace() {
                   aria-current={
                     node.id === campusScope ? "location" : undefined
                   }
-                  disabled={!campusScope && !ready}
+                  disabled={!campusScope && !ready && !sceneError}
                   onClick={() => navigateCampus(node.id)}
                 >
                   {node.name}
+                  {campusLoad?.failed &&
+                    campusLoad.scope === node.id &&
+                    " · 重试"}
                 </button>
               </span>
             ))}
@@ -7067,11 +7080,8 @@ export function Workspace() {
                 </span>
               ))}
             <span className="campus-navigation-status" role="status">
-              {campusLoadStatus === "loading"
-                ? "正在载入园区空间…"
-                : campusLoadStatus === "failed"
-                  ? "园区载入失败，请刷新重试"
-                  : null}
+              {campusLoad &&
+                (campusLoad.failed ? "园区空间载入失败" : "正在载入园区空间…")}
             </span>
           </div>
         </nav>
@@ -8611,6 +8621,8 @@ export function Workspace() {
             }}
             onFocus={focusSceneSelection}
             onPhase={setPhase}
+            error={sceneError}
+            onError={setSceneError}
             onFeedback={setFeedback}
             shotRevision={revision}
             tourShot={tourShot}

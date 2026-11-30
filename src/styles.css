@@ -66,6 +66,33 @@ h3 {
   letter-spacing: 1px;
   margin: 0 0 16px;
 }
+.workspace-start {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.workspace-start h1,
+.workspace-start p {
+  margin: 0;
+}
+.workspace-start h1 {
+  font-size: 20px;
+}
+.workspace-start p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.workspace-start button {
+  margin-top: 4px;
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raised);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,
