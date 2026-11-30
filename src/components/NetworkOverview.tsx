@@ -92,7 +92,9 @@ export function NetworkOverview({
       return;
     const entry =
       [
-        ...host.current.querySelectorAll<HTMLElement>("[data-network-focus]"),
+        ...host.current.querySelectorAll<HTMLElement>(
+          '[data-network-focus]:not([data-search-match="false"])',
+        ),
       ].find((el) => el.dataset.networkFocus === focusKey.current) ??
       search.current;
     entry?.focus({ preventScroll: true });
@@ -303,6 +305,7 @@ export function NetworkOverview({
                     <button
                       className="network-map-port"
                       data-network-focus={link.id}
+                      data-search-match={matchingLinks.includes(link)}
                       key={role}
                       aria-disabled={!ready}
                       aria-pressed={activeLink === link.id}

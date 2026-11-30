@@ -111,20 +111,20 @@ export function RoomLayout({
       return;
     }
     if (restoreRevision && scope === "wall") {
-      host.current
-        .querySelector<HTMLButtonElement>(`[data-wall-row="${selected}"]`)
-        ?.focus({ preventScroll: true });
+      const row = host.current.querySelector<HTMLButtonElement>(
+        `[data-wall-row="${selected}"]`,
+      );
+      (row ?? search.current)?.focus({ preventScroll: true });
       return;
     }
     if (restoreRevision) {
       const filteredRack =
         scope === "equipment" && hasQuery && current?.kind === "rack";
-      if (
-        filteredRack &&
-        (selectedDevice
-          ? !selectedInResults
-          : selected === current.id && !matches.includes(current))
-      ) {
+      const matchesOrigin =
+        filteredRack && selectedDevice
+          ? selectedInResults
+          : !!current && matches.includes(current);
+      if (!matchesOrigin) {
         search.current?.focus({ preventScroll: true });
         return;
       }

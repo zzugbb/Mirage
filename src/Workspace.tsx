@@ -537,7 +537,6 @@ function reducer(
 
 type EnvironmentCoverageVisit = {
   id: string;
-  query: string;
   scroll: number;
   inspector: boolean;
   camera: TaskViewMemory | null;
@@ -1556,8 +1555,6 @@ export function Workspace() {
   const [alarmVisit, setAlarmVisit] = useState<
     | (AlarmVisit & {
         camera: TaskViewMemory | null;
-        query: string;
-        filter: AlarmSeverity;
         scroll: number;
         inspector: boolean;
         sceneNav?: boolean;
@@ -1584,7 +1581,7 @@ export function Workspace() {
   const [layoutVisit, setLayoutVisit] = useState<{
     id: string;
     resourceList?: { query: string; filter: ResourceFilter; scroll: number };
-    roster?: { source: FixtureSource; query: string; scroll: number };
+    roster?: { scroll: number };
     crossing?: (typeof roomLayoutCrossings)[number];
     grille?: { name: string; slice: SliceControls };
     power?: { linkId: string | null; inspection: PduInspection | null };
@@ -1634,7 +1631,6 @@ export function Workspace() {
   const [powerRestoreRevision, setPowerRestoreRevision] = useState(0);
   const [powerOverviewVisit, setPowerOverviewVisit] = useState<{
     camera: TaskViewMemory | null;
-    listQuery: string;
     feeder?: {
       selection: FeederSelection;
       inspection: PduInspection | null;
@@ -1642,9 +1638,6 @@ export function Workspace() {
       focusKey: string;
       scroll: number;
     };
-    listFilter: PowerOverviewFilter;
-    scope: PowerOverviewScope;
-    order: PowerOverviewOrder;
     scroll: number;
     id: string;
     inspector: boolean;
@@ -1702,26 +1695,23 @@ export function Workspace() {
   const [inletAirflowReturning, setInletAirflowReturning] = useState(false);
   const [inletInspection, setInletInspection] = useState<{
     camera: TaskViewMemory | null;
-    query: string;
-    scope: InletOverviewScope;
-    order: InletOverviewOrder;
-    filter: InletOverviewFilter;
     scroll: number;
     id: string;
     inspector: boolean;
     sceneNav?: boolean;
   } | null>(null);
   const beginInletInspection = (id: string, sceneNav?: boolean) => {
-    if (inletInspection?.id === id && sceneNav === undefined) return;
+    const previous =
+      inletInspection?.id === id && sceneNav === undefined
+        ? inletInspection
+        : null;
     setInletInspection({
-      id,
-      sceneNav,
-      inspector,
-      camera: captureTaskView.current?.("room") ?? null,
-      query: inletQuery,
-      scope: inletScope,
-      order: inletOrder,
-      filter: inletFilter,
+      ...(previous ?? {
+        id,
+        sceneNav,
+        inspector,
+        camera: captureTaskView.current?.("room") ?? null,
+      }),
       scroll: inletScroll.current,
     });
   };
@@ -1746,10 +1736,6 @@ export function Workspace() {
     markerCleared?: boolean;
     powerBranchId?: string;
     selection: string;
-    scope: NetworkOverviewScope;
-    role: NetworkOverviewRole;
-    rack: string;
-    query: string;
     scroll: number;
     inspector: boolean;
   } | null>(null);
@@ -1878,7 +1864,6 @@ export function Workspace() {
     onlyAlarms: boolean;
     rackId: string;
     scroll: number;
-    query: string;
     inspector: boolean;
     camera: TaskViewMemory | null;
   } | null>(null);
@@ -3138,8 +3123,6 @@ export function Workspace() {
     setShowFixtureRoster(!!layoutVisit.roster);
     if (layoutVisit.roster) {
       setLayoutScope("fixtures");
-      setFixtureQuery(layoutVisit.roster.query);
-      setFixtureSource(layoutVisit.roster.source);
       fixtureScroll.current = layoutVisit.roster.scroll;
       fixtureRestore.current = layoutVisit.id;
     }
@@ -4224,8 +4207,7 @@ export function Workspace() {
       layoutVisit?.id === id &&
       (layoutVisit.resourceList ||
         (layoutVisit.query === layoutQuery &&
-          layoutVisit.roster?.source === roster?.source &&
-          layoutVisit.roster?.query === roster?.query))
+          !!layoutVisit.roster === !!roster))
     )
       return;
     setLayoutVisit({
@@ -4245,7 +4227,7 @@ export function Workspace() {
   const inspectAisle = (aisle: MaintenanceAisle, scroll: number) => {
     if (!ready) return;
     const rackId = aisle.front.rackId;
-    if (aisleVisit?.aisle.id !== aisle.id || aisleVisit.query !== aisleQuery)
+    if (aisleVisit?.aisle.id !== aisle.id)
       setAisleVisit({
         aisle,
         layer,
@@ -4255,7 +4237,6 @@ export function Workspace() {
         onlyAlarms,
         rackId,
         scroll,
-        query: aisleQuery,
         inspector,
         camera: captureTaskView.current?.("room") ?? null,
       });
@@ -4343,7 +4324,6 @@ export function Workspace() {
       camera: aisleVisit.camera,
     });
     setAisleCommand({ rackId: null });
-    setAisleQuery(aisleVisit.query);
     setAisleReturn(aisleVisit);
     setAisleVisit(null);
     setAisleReturning(false);
@@ -4411,6 +4391,22 @@ export function Workspace() {
     });
     setLayoutReturning(false);
   };
+  const changeResourceConditions = (
+    nextQuery: string,
+    nextFilter: ResourceFilter,
+  ) => {
+    setQuery(nextQuery);
+    setFilter(nextFilter);
+    if (roomResourceList && layoutVisit?.resourceList)
+      setLayoutVisit({
+        ...layoutVisit,
+        resourceList: {
+          query: nextQuery,
+          filter: nextFilter,
+          scroll: roomResourceScroll.current,
+        },
+      });
+  };
   const locateFacilityFromList = (id: string, button: HTMLButtonElement) => {
     rememberRoomResourceList(
       id,
@@ -4423,8 +4419,6 @@ export function Workspace() {
   const inspectFixtureRow = (id: string) => {
     if (!ready) return;
     rememberLayoutSelection(id, {
-      source: fixtureSource,
-      query: fixtureQuery,
       scroll: fixtureScroll.current,
     });
     control({ type: "analysis", value: false });
@@ -4434,7 +4428,6 @@ export function Workspace() {
     if (!ready) return;
     setProbeRosterVisit({
       id,
-      query: probeRosterQuery,
       scroll: probeRosterScroll.current,
       inspector: probeRosterVisit?.inspector ?? inspector,
       camera: probeRosterVisit
@@ -4457,7 +4450,6 @@ export function Workspace() {
     control({ type: "pick", id: origin.id });
     control({ type: "analysis", value: false });
     setRackView("probes");
-    setProbeRosterQuery(origin.query);
     probeRosterScroll.current = origin.scroll;
     skipNavigationSearch.current = !nav;
     setNav(true);
@@ -4558,8 +4550,6 @@ export function Workspace() {
         ...origin,
         sceneNav,
         camera: captureTaskView.current?.("room") ?? null,
-        query: alarmQuery,
-        filter: alarmSeverity,
         scroll: alarmScroll.current,
         inspector,
       });
@@ -4641,10 +4631,6 @@ export function Workspace() {
       setFeederRestore(origin.focusKey);
       setPowerLinkId(origin.linkId);
     }
-    setPowerQuery(visit.listQuery);
-    setPowerFilter(visit.listFilter);
-    setPowerScope(visit.scope);
-    setPowerOrder(visit.order);
     powerScroll.current = visit.scroll;
     setQuery(visit.query);
     setFilter(visit.filter);
@@ -4664,33 +4650,31 @@ export function Workspace() {
     sceneNav?: boolean,
   ) => {
     if (!ready && sceneNav === undefined) return;
-    setPowerOverviewVisit(
+    const previous =
       sceneNav === undefined && !feederLinkId && powerOverviewVisit?.id === id
         ? powerOverviewVisit
-        : {
-            camera: captureTaskView.current?.("room") ?? null,
-            feeder: feederLinkId
-              ? {
-                  selection: feeders,
-                  inspection: pduInspection,
-                  linkId: feederLinkId,
-                  focusKey: action === "feeder" ? id : feederLinkId,
-                  scroll: feederScroll.current,
-                }
-              : undefined,
-            sceneNav,
-            listQuery: powerQuery,
-            listFilter: powerFilter,
-            scope: powerScope,
-            order: powerOrder,
-            scroll: powerScroll.current,
-            id,
-            query,
-            filter,
-            onlyAlarms,
-            inspector,
-          },
-    );
+        : null;
+    setPowerOverviewVisit({
+      ...(previous ?? {
+        camera: captureTaskView.current?.("room") ?? null,
+        feeder: feederLinkId
+          ? {
+              selection: feeders,
+              inspection: pduInspection,
+              linkId: feederLinkId,
+              focusKey: action === "feeder" ? id : feederLinkId,
+              scroll: feederScroll.current,
+            }
+          : undefined,
+        sceneNav,
+        id,
+        query,
+        filter,
+        onlyAlarms,
+        inspector,
+      }),
+      scroll: powerScroll.current,
+    });
     setPowerRestoreRevision(0);
     if (action !== "details") control({ type: "analysis", value: false });
     setMetric("power");
@@ -4871,10 +4855,6 @@ export function Workspace() {
       camera: captureTaskView.current?.("room") ?? null,
       selection,
       linkId,
-      scope: networkMapScope,
-      role: networkMapRole,
-      rack: networkMapRack,
-      query: networkMapQuery,
       scroll: networkMapScroll.current,
       inspector,
     });
@@ -5001,10 +4981,6 @@ export function Workspace() {
     control({ type: "analysis", value: false });
     setRackView("network");
     if (networkMapVisit) {
-      setNetworkMapScope(networkMapVisit.scope);
-      setNetworkMapRole(networkMapVisit.role);
-      setNetworkMapRack(networkMapVisit.rack);
-      setNetworkMapQuery(networkMapVisit.query);
       networkMapScroll.current = networkMapVisit.scroll;
       networkMapFocus.current =
         networkMapVisit.linkId ?? networkMapVisit.selection;
@@ -5737,13 +5713,7 @@ export function Workspace() {
         fromInspection,
       });
     }
-    if (inletInspection) {
-      setInletQuery(inletInspection.query);
-      setInletScope(inletInspection.scope);
-      setInletOrder(inletInspection.order);
-      setInletFilter(inletInspection.filter);
-      inletScroll.current = inletInspection.scroll;
-    }
+    if (inletInspection) inletScroll.current = inletInspection.scroll;
     setInletRestoreRevision((value) => value + 1);
     setRackView("inlet");
     setSliceControls(inletPair?.slice ?? inletSlice.current);
@@ -5849,6 +5819,9 @@ export function Workspace() {
     if (!openSceneListDevice(selected)) focus(selected, { showDetails: false });
   };
   const focusFromKeyboard = useEffectEvent(focusSceneSelection);
+  const clearResourceSearch = useEffectEvent(() =>
+    changeResourceConditions("", filter),
+  );
   useEffect(() => {
     document.title = "Mirage · 浮城 — 三维工作区";
     const key = (event: KeyboardEvent) => {
@@ -5890,7 +5863,7 @@ export function Workspace() {
           navigationRef.current?.contains(target) &&
           resourceSearch.current
         ) {
-          setQuery("");
+          clearResourceSearch();
           resourceSearch.current.focus();
         } else if (
           nav &&
@@ -7005,8 +6978,6 @@ export function Workspace() {
         setRackView("list");
         setOnlyAlarms(true);
         restoreListPanels(origin.inspector, origin.sceneNav);
-        setAlarmQuery(origin.query);
-        setAlarmSeverity(origin.filter);
         alarmScroll.current = origin.scroll;
         setAlarmReturned(origin);
         setAlarmRestore((value) => value + 1);
@@ -7578,9 +7549,13 @@ export function Workspace() {
                         : "名称、编号或 U 位"
                     }
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) =>
+                      changeResourceConditions(e.target.value, filter)
+                    }
                     onKeyDown={(event) =>
-                      clearSearchOnEscape(event, () => setQuery(""))
+                      clearSearchOnEscape(event, () =>
+                        changeResourceConditions("", filter),
+                      )
                     }
                   />
                   {query && (
@@ -7588,7 +7563,7 @@ export function Workspace() {
                       aria-label="清除搜索"
                       onClick={() => {
                         resourceSearch.current?.focus();
-                        setQuery("");
+                        changeResourceConditions("", filter);
                       }}
                     >
                       ×
@@ -7601,7 +7576,10 @@ export function Workspace() {
                       aria-label="资源类型"
                       value={filter}
                       onChange={(e) =>
-                        setFilter(e.target.value as ResourceFilter)
+                        changeResourceConditions(
+                          query,
+                          e.target.value as ResourceFilter,
+                        )
                       }
                     >
                       <option value="all">全部类型</option>
@@ -7726,6 +7704,18 @@ export function Workspace() {
                 }
                 setFeederRestore(null);
                 setFeeders(next);
+                setPowerOverviewVisit((visit) =>
+                  visit?.feeder
+                    ? {
+                        ...visit,
+                        feeder: {
+                          ...visit.feeder,
+                          selection: next,
+                          scroll: feederScroll.current,
+                        },
+                      }
+                    : visit,
+                );
               }}
               onTrace={(link, fromName) => {
                 inspectPowerOverview(
@@ -7867,7 +7857,12 @@ export function Workspace() {
                 if (crossing?.kind === "rear-wall") requestCrossing(null);
                 setLayoutScope(scope);
                 setLayoutCrossing(null);
-                if (!layoutVisit?.resourceList) {
+                if (
+                  !layoutVisit?.resourceList &&
+                  !roomLayoutFixtures.some(
+                    (point) => point.id === layoutVisit?.id,
+                  )
+                ) {
                   setLayoutVisit(null);
                   setLayoutReturning(false);
                 }
@@ -7876,7 +7871,14 @@ export function Workspace() {
               }}
               boundaryOpen={layoutBoundary}
               onBoundaryOpen={setLayoutBoundary}
-              onQuery={setLayoutQuery}
+              onQuery={(value) => {
+                setLayoutQuery(value);
+                setLayoutVisit((visit) =>
+                  visit && !visit.resourceList && !visit.roster
+                    ? { ...visit, query: value }
+                    : visit,
+                );
+              }}
               ready={ready}
               visible={nav}
               onPlan={() => {
@@ -8526,8 +8528,7 @@ export function Workspace() {
                       onClick={() => {
                         resourceSearch.current?.focus();
                         setOnlyAlarms(false);
-                        setQuery("");
-                        setFilter("all");
+                        changeResourceConditions("", "all");
                       }}
                     >
                       查看全部资源

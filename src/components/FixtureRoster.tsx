@@ -53,9 +53,8 @@ export function FixtureRoster({
     const target = list.current.querySelector<HTMLButtonElement>(
       `[data-fixture-row="${restore.current}"]`,
     );
-    if (!target) return;
     list.current.scrollTop = scroll.current;
-    target.focus({ preventScroll: true });
+    (target ?? search.current)?.focus({ preventScroll: true });
     restore.current = null;
   });
   const resetScroll = () => {

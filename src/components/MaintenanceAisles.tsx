@@ -25,14 +25,14 @@ export function MaintenanceAisles({
   onInspect: (aisle: MaintenanceAisle, scroll: number) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const rows = findMaintenanceAisles(query);
   useLayoutEffect(() => {
     if (!visible || !restore || !list.current) return;
     const target = list.current.querySelector<HTMLButtonElement>(
       `[data-aisle-row="${restore.rackId}"]`,
     );
-    if (!target) return;
-    target.focus({ preventScroll: true });
+    (target ?? search.current)?.focus({ preventScroll: true });
     list.current.scrollTop = restore.scroll;
     onRestored();
   }, [restore, visible, onRestored]);
@@ -42,6 +42,7 @@ export function MaintenanceAisles({
   return (
     <section className="aisle-roster" aria-label="排间通道名单">
       <input
+        ref={search}
         aria-label="查找通道机柜"
         placeholder="查找任一侧机柜，如 B03"
         value={query}
