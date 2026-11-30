@@ -3,11 +3,13 @@ import {
   campusById,
   campusChildren,
   campusCoverage,
+  campusEquipmentAccess,
   campusFloorPlan,
   campusPath,
   campusPosition,
   campusRoomId,
   campusSitePlan,
+  type CampusNode,
 } from "../campus-layout";
 import type { SpatialReading } from "../spatial";
 import { CampusScene, type CampusCamera } from "./CampusScene";
@@ -20,6 +22,10 @@ const spaceKinds = {
   support: "辅助区域",
   outdoor: "室外设施",
 } as const;
+
+function canEnterSpace({ kind }: CampusNode) {
+  return kind === "building" || kind === "floor" || kind === "room";
+}
 
 function revealPanelFocus(panel: HTMLElement) {
   const active = document.activeElement;
@@ -45,6 +51,7 @@ export function CampusWorkspace({
 }) {
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [panel, setPanel] = useState<"resources" | "details">("resources");
+  const [showPowerRoute, setShowPowerRoute] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const previousScope = useRef<string | null>(null);
   const panelFocusFrame = useRef(0);
@@ -59,6 +66,8 @@ export function CampusWorkspace({
   const details = useRef<HTMLElement>(null);
   const evidenceHeading = useRef<HTMLHeadingElement>(null);
   const definition = useRef<HTMLDetailsElement>(null);
+  const passageDefinition = useRef<HTMLDetailsElement>(null);
+  const powerToggle = useRef<HTMLButtonElement>(null);
   const focusEvidenceFor = useRef<string | null>(null);
   const scope = scopeId ? campusById(scopeId) : undefined;
   const children = scope ? campusChildren(scope.id) : [];
@@ -76,6 +85,7 @@ export function CampusWorkspace({
       ({ parent }) => parent === scopeId,
     );
     setPanel("resources");
+    setShowPowerRoute(false);
     if (fromChild)
       setSelection((current) => ({ ...current, [scopeId]: fromChild.id }));
     const row = fromChild
@@ -135,7 +145,6 @@ export function CampusWorkspace({
   useLayoutEffect(() => {
     if (!scopeId || !targetId) return;
     const closeDefinition = (event: KeyboardEvent) => {
-      const disclosure = definition.current;
       if (
         event.key !== "Escape" ||
         event.defaultPrevented ||
@@ -143,14 +152,27 @@ export function CampusWorkspace({
         event.repeat ||
         event.altKey ||
         event.ctrlKey ||
-        event.metaKey ||
-        !disclosure?.open ||
-        !disclosure.checkVisibility()
+        event.metaKey
       )
         return;
-      event.preventDefault();
-      setExpanded((current) => ({ ...current, [targetId]: false }));
       const active = document.activeElement;
+      if (
+        active === powerToggle.current &&
+        powerToggle.current?.getAttribute("aria-expanded") === "true"
+      ) {
+        event.preventDefault();
+        setShowPowerRoute(false);
+        return;
+      }
+      const passage = passageDefinition.current;
+      const usePassage =
+        passage?.open &&
+        (passage.contains(active) || !definition.current?.open);
+      const disclosure = usePassage ? passage : definition.current;
+      if (!disclosure?.open || !disclosure.checkVisibility()) return;
+      event.preventDefault();
+      const key = usePassage ? `passage:${targetId}` : targetId;
+      setExpanded((current) => ({ ...current, [key]: false }));
       if (active === document.body || disclosure.contains(active))
         disclosure.querySelector("summary")?.focus();
     };
@@ -214,7 +236,22 @@ export function CampusWorkspace({
   const floorPlan = campusFloorPlan(scope.id);
   const floorArea = floorPlan?.areas.find(({ id }) => id === target.id);
   const sitePlan = campusSitePlan(scope.id);
+  const equipmentAccess =
+    sitePlan?.equipmentAccess ??
+    campusEquipmentAccess(
+      campusPath(scope.id).find(({ kind }) => kind === "building")?.id ?? "",
+    );
+  const showEquipmentAccess =
+    equipmentAccess &&
+    [
+      scope.kind === "campus" ? scope.id : "",
+      equipmentAccess.buildingId,
+      equipmentAccess.floorId,
+      equipmentAccess.roomId,
+      "outdoor-yard",
+    ].includes(target.id);
   const outdoor = sitePlan?.zones.find(({ id }) => id === target.id);
+  const passageKey = `passage:${target.id}`;
   const floorChildren =
     target.kind === "floor" ? campusChildren(target.id) : [];
   const choosePanel = (next: "resources" | "details") => {
@@ -232,17 +269,24 @@ export function CampusWorkspace({
         ?.focus({ preventScroll: true });
     });
   };
-  const choose = (id: string) =>
+  const choose = (id: string) => {
+    if (id !== target.id) setShowPowerRoute(false);
     setSelection((current) => ({ ...current, [scope.id]: id }));
+  };
   const chooseFromScene = (id: string) => {
     const active = document.activeElement;
     if (
       id !== target.id &&
-      active?.closest(".campus-definition") &&
+      (active?.closest(".campus-definition") ||
+        active === powerToggle.current) &&
       details.current?.contains(active)
     )
       focusEvidenceFor.current = id;
     choose(id);
+  };
+  const enterFromScene = (id: string) => {
+    const child = children.find((node) => node.id === id);
+    if (child && canEnterSpace(child)) onEnter(id);
   };
   const position = campusPosition(target.id)!;
   return (
@@ -281,9 +325,7 @@ export function CampusWorkspace({
                   {child.kind === "support" && " · 布置"}
                 </small>
               </button>
-              {(child.kind === "building" ||
-                child.kind === "floor" ||
-                child.kind === "room") && (
+              {canEnterSpace(child) && (
                 <div className="study-row-actions">
                   <button
                     type="button"
@@ -314,7 +356,9 @@ export function CampusWorkspace({
         <CampusScene
           scope={scope}
           selectedId={target.id}
+          showPowerRoute={outdoor?.kind === "backup" && showPowerRoute}
           onSelect={chooseFromScene}
+          onEnter={enterFromScene}
           cameras={cameras.current}
         />
         <div className="campus-stage-heading">
@@ -354,15 +398,20 @@ export function CampusWorkspace({
           </h2>
         </div>
         <div className="campus-inspector-body">
-          <h2>{target.name}</h2>
-          <p>{target.description}</p>
-          {coverage.rooms > 0 ? (
+          <header className="campus-object-heading">
+            <h2>{target.name}</h2>
+            {target.kind === "floor" && (
+              <p>{floorChildren.map(({ name }) => name).join(" · ")}</p>
+            )}
+            {coverage.rooms === 0 && <p>静态布置</p>}
+          </header>
+          {coverage.rooms > 0 && (
             <section
               className="campus-scope-readings"
               aria-label="登记机房运行汇总"
             >
               <header>
-                <strong>模拟运行</strong>
+                <h3>模拟运行</h3>
                 <small>
                   {coverage.rooms} 间机房 · {coverage.devices} 台登记
                 </small>
@@ -375,9 +424,9 @@ export function CampusWorkspace({
                       ? "—"
                       : `${coverage.temperature.toFixed(1)} °C`}
                   </dd>
-                  <small>
+                  <dd className="campus-reading-coverage">
                     有效 {coverage.inletDevices}/{coverage.devices} 台
-                  </small>
+                  </dd>
                 </div>
                 <div>
                   <dt>已知整机输入</dt>
@@ -386,95 +435,193 @@ export function CampusWorkspace({
                       ? "—"
                       : `${(coverage.power / 1000).toFixed(2)} kW`}
                   </dd>
-                  <small>
+                  <dd className="campus-reading-coverage">
                     有效 {coverage.powerDevices}/{coverage.devices} 台
-                  </small>
+                  </dd>
                 </div>
               </dl>
             </section>
-          ) : (
-            <p className="campus-layout-only">
-              登记布置 · 此范围无机房运行数据
-            </p>
           )}
-          {floorArea && floorPlan && (
-            <section className="campus-access" aria-label="出入口与通道">
-              <h3>出入口与通道</h3>
-              <dl>
-                <div>
-                  <dt>{target.kind === "room" ? "后墙入口" : "通道侧入口"}</dt>
-                  <dd>{floorArea.doorway.width.toFixed(2)} m</dd>
-                </div>
-                <div>
-                  <dt>楼层通道宽度</dt>
-                  <dd>{floorPlan.corridor.depth.toFixed(2)} m</dd>
-                </div>
-                <div>
-                  <dt>入口至通道边</dt>
-                  <dd>{floorArea.access.length.toFixed(2)} m</dd>
-                </div>
-              </dl>
-              <p>
-                {target.kind === "room"
-                  ? "入口和机柜沿用机房配置，通道为样板布置。"
-                  : floorArea.equipment.map(({ name }) => name).join(" · ")}
-              </p>
+          {target.kind === "support" && floorArea && (
+            <section className="campus-access">
+              <h3>{floorArea.serviceAisle ? "柜列与通行" : "运维布置"}</h3>
+              <p>{floorArea.equipment.map(({ name }) => name).join(" · ")}</p>
               {floorArea.serviceAisle && (
                 <p>
-                  从楼梯井沿走廊到入口。室内经 UPS 与电池柜之间通往柜前，
-                  再沿低压配电柜外侧到后墙巡检台。
+                  从门口经 UPS 与电池柜之间到柜前，再沿低压配电柜外侧到巡检台。
                 </p>
               )}
-              {floorArea.tray && <p>沿墙桥架为样板布置，接线与回路待核实。</p>}
             </section>
           )}
-          {target.kind === "floor" && (
-            <section className="campus-access" aria-label="楼层关系">
-              <h3>楼层关系</h3>
-              <dl>
-                <div>
-                  <dt>楼面标高</dt>
-                  <dd>{position[1].toFixed(2)} m</dd>
-                </div>
-                <div>
-                  <dt>配置层高</dt>
-                  <dd>{target.size[1].toFixed(2)} m</dd>
-                </div>
-              </dl>
-              <p>{floorChildren.map(({ name }) => name).join(" · ")}</p>
-              <p>两层楼梯位置贯通，图中展开间距仅用于辨认楼层。</p>
+          {outdoor && outdoor.kind !== "yard" && (
+            <section className="campus-access">
+              <h3>设施布置</h3>
+              <p>{target.description}</p>
+              {outdoor.kind === "backup" ? (
+                <>
+                  <button
+                    ref={powerToggle}
+                    type="button"
+                    className="campus-relation-toggle"
+                    aria-expanded={showPowerRoute}
+                    aria-controls="campus-backup-connection"
+                    onClick={() => setShowPowerRoute((visible) => !visible)}
+                  >
+                    {showPowerRoute ? "隐藏地下接入" : "显示地下接入"}
+                  </button>
+                  <div
+                    id="campus-backup-connection"
+                    className="campus-relation-explanation"
+                    hidden={!showPowerRoute}
+                  >
+                    <p>
+                      备用电源经地下管沟跨服务路接入 A
+                      栋，楼内经供配电区送往机房。
+                    </p>
+                    <p>{outdoor.status}</p>
+                  </div>
+                </>
+              ) : (
+                <p>{outdoor.status}</p>
+              )}
             </section>
           )}
-          {sitePlan && (
-            <section className="campus-access" aria-label="场区通行">
-              <h3>场区通行</h3>
+          {equipmentAccess &&
+            showEquipmentAccess &&
+            target.kind !== "building" &&
+            target.kind !== "campus" && (
+              <section className="campus-access" aria-label="设备运输">
+                <h3>
+                  {outdoor?.kind === "yard" ? "装卸与维护" : "收货与通行"}
+                </h3>
+                {outdoor?.kind === "yard" ? (
+                  <>
+                    <p>车辆在旁侧装卸。搬运带沿设备门轴线接到服务路。</p>
+                    <p>场坪北侧留作维护周转。</p>
+                  </>
+                ) : (
+                  <dl className="campus-entry-outline">
+                    <div>
+                      <dt>收货</dt>
+                      <dd>设备入口 → 共用收货区</dd>
+                    </div>
+                    <div>
+                      <dt>分送</dt>
+                      <dd>经公共通道，按用途送至各区</dd>
+                    </div>
+                    <div>
+                      <dt>巡检</dt>
+                      <dd>后走廊 → 机房与运维支持区</dd>
+                    </div>
+                  </dl>
+                )}
+              </section>
+            )}
+          {(sitePlan || floorArea || showEquipmentAccess) && (
+            <details
+              ref={passageDefinition}
+              className="campus-definition campus-passage-definition"
+              key={passageKey}
+              open={expanded[passageKey] ?? false}
+            >
+              <summary
+                onClick={(event) => {
+                  event.preventDefault();
+                  setExpanded((current) => ({
+                    ...current,
+                    [passageKey]: !current[passageKey],
+                  }));
+                }}
+              >
+                通行尺寸
+              </summary>
               <dl>
-                <div>
-                  <dt>{outdoor ? "东侧服务道路" : "园区主路"}</dt>
-                  <dd>
-                    {(outdoor
-                      ? sitePlan.serviceRoad.width
-                      : sitePlan.mainRoad.depth
-                    ).toFixed(2)}{" "}
-                    m
-                  </dd>
-                </div>
-                <div>
-                  <dt>{outdoor ? "区域入口开口" : "首层步行入口"}</dt>
-                  <dd>
-                    {(
-                      outdoor?.access.depth ?? sitePlan.entrance?.width
-                    )?.toFixed(2) ?? "—"}{" "}
-                    m
-                  </dd>
-                </div>
+                {sitePlan && (
+                  <>
+                    <div>
+                      <dt>东侧服务路</dt>
+                      <dd>{sitePlan.serviceRoad.width.toFixed(2)} m</dd>
+                    </div>
+                    <div>
+                      <dt>{outdoor ? "区域道口" : "园区主路"}</dt>
+                      <dd>
+                        {(
+                          outdoor?.access.depth ?? sitePlan.mainRoad.depth
+                        ).toFixed(2)}{" "}
+                        m
+                      </dd>
+                    </div>
+                    {outdoor?.kind === "backup" && (
+                      <div>
+                        <dt>箱体侧检修宽度</dt>
+                        <dd>{sitePlan.backup.serviceWidth.toFixed(2)} m</dd>
+                      </div>
+                    )}
+                    {!outdoor && sitePlan.entrance && (
+                      <div>
+                        <dt>首层步行入口</dt>
+                        <dd>{sitePlan.entrance.width.toFixed(2)} m</dd>
+                      </div>
+                    )}
+                    {outdoor?.kind === "yard" && (
+                      <div>
+                        <dt>直行搬运带</dt>
+                        <dd>{sitePlan.walkWidth.toFixed(2)} m</dd>
+                      </div>
+                    )}
+                    {outdoor?.kind === "yard" && (
+                      <div>
+                        <dt>单车装卸位</dt>
+                        <dd>
+                          {sitePlan.loading.bay.width.toFixed(2)} ×{" "}
+                          {sitePlan.loading.bay.depth.toFixed(2)} m
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                )}
+                {floorArea && floorPlan && (
+                  <>
+                    <div>
+                      <dt>楼层通道宽度</dt>
+                      <dd>{floorPlan.corridor.depth.toFixed(2)} m</dd>
+                    </div>
+                    <div>
+                      <dt>入口至通道边</dt>
+                      <dd>{floorArea.access.length.toFixed(2)} m</dd>
+                    </div>
+                    {target.kind !== "room" && (
+                      <div>
+                        <dt>通道侧门洞</dt>
+                        <dd>{floorArea.doorway.width.toFixed(2)} m</dd>
+                      </div>
+                    )}
+                  </>
+                )}
+                {equipmentAccess && showEquipmentAccess && (
+                  <>
+                    <div>
+                      <dt>A 栋卷帘全开净空</dt>
+                      <dd>
+                        {equipmentAccess.gate.width.toFixed(2)} ×{" "}
+                        {equipmentAccess.gate.height.toFixed(2)} m
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>机柜搬运宽 × 深 × 高</dt>
+                      <dd>
+                        {equipmentAccess.load.width.toFixed(2)} ×{" "}
+                        {equipmentAccess.load.depth.toFixed(2)} ×{" "}
+                        {equipmentAccess.load.height.toFixed(2)} m
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
-              <p>
-                {outdoor
-                  ? outdoor.status
-                  : "主路侧步行铺面与 A 栋 01 层通道入口使用同一坐标。"}
-              </p>
-            </section>
+              {equipmentAccess && showEquipmentAccess && (
+                <p>卷帘净空按净宽 × 净高。机柜尺寸含示意包装和搬运底座。</p>
+              )}
+            </details>
           )}
           <details
             ref={definition}
@@ -500,6 +647,12 @@ export function CampusWorkspace({
                   {target.size[0]} × {target.size[2]} m
                 </dd>
               </div>
+              {target.kind === "floor" && (
+                <div>
+                  <dt>配置层高</dt>
+                  <dd>{target.size[1].toFixed(2)} m</dd>
+                </div>
+              )}
               <div>
                 <dt>园区标高</dt>
                 <dd>{position[1].toFixed(2)} m</dd>

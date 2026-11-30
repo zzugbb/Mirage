@@ -21,7 +21,7 @@ export type CampusCamera = CampusPose & {
   near?: { id: string; returnTo: CampusPose };
 };
 type CampusSceneControls = {
-  select: (id: string) => void;
+  select: (id: string, showPowerRoute: boolean) => void;
   show: (view: CameraPreset) => void;
   toggleNear: (id: string) => void;
   resize: () => void;
@@ -141,12 +141,16 @@ function projectBuildingFootprint(
 export function CampusScene({
   scope,
   selectedId,
+  showPowerRoute,
   onSelect,
+  onEnter,
   cameras,
 }: {
   scope: CampusNode;
   selectedId: string;
+  showPowerRoute: boolean;
   onSelect: (id: string) => void;
+  onEnter: (id: string) => void;
   cameras: Map<string, CampusCamera>;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -168,6 +172,8 @@ export function CampusScene({
     cameraPreset?.scopeId === scope.id ? cameraPreset.view : null;
   const select = useRef(onSelect);
   select.current = onSelect;
+  const enter = useRef(onEnter);
+  enter.current = onEnter;
 
   useEffect(() => {
     const host = surface.current;
@@ -213,10 +219,8 @@ export function CampusScene({
     const children = campusChildren(scope.id);
     const sampleDetails =
       outdoor || children.some(({ kind }) => kind === "room");
-    const { plan, marks, labelObstacles, arrangeFloors } = createCampusGeometry(
-      scope,
-      children,
-    );
+    const { plan, marks, labelObstacles, arrangeFloors, powerRoute } =
+      createCampusGeometry(scope, children);
     if (outdoor) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -704,8 +708,9 @@ export function CampusScene({
     };
     let initialSize = false;
     runtime.current = {
-      select(id) {
+      select(id, showPowerRoute) {
         selected = id;
+        if (powerRoute) powerRoute.visible = showPowerRoute;
         for (const { child, pick, border, access } of marks) {
           const active = child.id === id;
           border.visible = active;
@@ -752,6 +757,8 @@ export function CampusScene({
     const raycast = new THREE.Raycaster();
     const point = new THREE.Vector2();
     let down: { id: number; x: number; y: number } | null = null;
+    let lastPick: string | undefined;
+    let repeatedPick: string | undefined;
     const pointerDown = (event: PointerEvent) => {
       if (contextLost) {
         event.preventDefault();
@@ -771,10 +778,14 @@ export function CampusScene({
     };
     const pointerCancel = (event: PointerEvent) => {
       if (down?.id === event.pointerId) down = null;
+      lastPick = repeatedPick = undefined;
     };
     const pointerUp = (event: PointerEvent) => {
       pointerMove(event);
-      if (down?.id !== event.pointerId) return;
+      if (down?.id !== event.pointerId) {
+        lastPick = repeatedPick = undefined;
+        return;
+      }
       down = null;
       const bounds = renderer.domElement.getBoundingClientRect();
       point.set(
@@ -784,7 +795,14 @@ export function CampusScene({
       raycast.setFromCamera(point, camera);
       const match = raycast.intersectObjects(solidObjects, false)[0];
       const id = match && ownership.get(match.object);
+      repeatedPick = lastPick === id ? id : undefined;
+      lastPick = id;
       if (id) select.current(id);
+    };
+    const doubleClick = () => {
+      const id = repeatedPick;
+      lastPick = repeatedPick = undefined;
+      if (!contextLost && id) enter.current(id);
     };
     const keydown = (event: KeyboardEvent) => {
       if (
@@ -824,12 +842,14 @@ export function CampusScene({
     renderer.domElement.addEventListener("pointermove", pointerMove);
     renderer.domElement.addEventListener("pointercancel", pointerCancel);
     renderer.domElement.addEventListener("pointerup", pointerUp);
+    renderer.domElement.addEventListener("dblclick", doubleClick);
     const observer = new ResizeObserver(resize);
     const lost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
       controls.enabled = false;
       down = null;
+      lastPick = repeatedPick = undefined;
       stopLabelSettle();
       const active = document.activeElement;
       if (
@@ -864,6 +884,7 @@ export function CampusScene({
       renderer.domElement.removeEventListener("pointermove", pointerMove);
       renderer.domElement.removeEventListener("pointercancel", pointerCancel);
       renderer.domElement.removeEventListener("pointerup", pointerUp);
+      renderer.domElement.removeEventListener("dblclick", doubleClick);
       renderer.domElement.removeEventListener("webglcontextlost", lost);
       renderer.domElement.removeEventListener("webglcontextrestored", restored);
       const materials = new Set<THREE.Material>();
@@ -895,8 +916,8 @@ export function CampusScene({
     };
   }, [scope, cameras, retry]);
   useEffect(() => {
-    runtime.current?.select(selectedId);
-  }, [scope, selectedId, retry]);
+    runtime.current?.select(selectedId, showPowerRoute);
+  }, [scope, selectedId, showPowerRoute, retry]);
   useLayoutEffect(() => {
     if (!error) runtime.current?.resize();
     const previous = unavailableFocus.current;

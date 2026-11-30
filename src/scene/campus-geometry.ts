@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import {
   campusBuildingEntrance,
+  campusEquipmentAccess,
+  loadingVehiclePose,
   campusChildren,
   campusFloorPlan,
   campusSitePlan,
@@ -20,6 +22,15 @@ import {
   roomWallThickness,
 } from "./room-surfaces.ts";
 import roomDefinition from "../../assets/public/scenes/room-01.json" with { type: "json" };
+
+type EquipmentAccess = NonNullable<ReturnType<typeof campusEquipmentAccess>>;
+type EquipmentGate = EquipmentAccess["gate"];
+type SiteEquipmentAccess = NonNullable<
+  NonNullable<ReturnType<typeof campusSitePlan>>["equipmentAccess"]
+>;
+type LoadingPlan = NonNullable<ReturnType<typeof campusSitePlan>>["loading"];
+const equipmentThresholdY = 0.033;
+const receivingCeilingMargin = 0.18;
 
 function box(
   parent: THREE.Group,
@@ -148,6 +159,7 @@ function facadeElevations(
   depth: number,
   bands: number,
   sectionEntrance?: ReturnType<typeof campusBuildingEntrance>,
+  equipmentGate?: EquipmentGate,
 ) {
   const metal = { roughness: 0.48, metalness: 0.16 };
   const coatedMetal = {
@@ -227,6 +239,21 @@ function facadeElevations(
             skin(start, Math.min(end, left), base);
             skin(Math.max(start, right), end, base);
             skin(Math.max(start, left), Math.min(end, right), 2.62);
+          } else if (
+            equipmentGate &&
+            z > 0 &&
+            base < equipmentGate.height + equipmentThresholdY
+          ) {
+            const left = equipmentGate.point[0] - equipmentGate.width / 2 - 0.1;
+            const right =
+              equipmentGate.point[0] + equipmentGate.width / 2 + 0.1;
+            skin(start, Math.min(end, left), base);
+            skin(Math.max(start, right), end, base);
+            skin(
+              Math.max(start, left),
+              Math.min(end, right),
+              equipmentGate.height + equipmentThresholdY,
+            );
           } else skin(start, end, base);
         }
         if (glazing) {
@@ -291,7 +318,9 @@ function facade(
   height: number,
   depth: number,
   bands: number,
+  access?: EquipmentAccess,
 ) {
+  const equipmentGate = access?.gate;
   const metal = { roughness: 0.48, metalness: 0.16 };
   const foundation = {
     roughness: 0.94,
@@ -326,12 +355,53 @@ function facade(
       384,
     ),
   };
-  box(
-    target,
-    [width - 0.42, height - 0.32, depth - 0.42],
-    [0, (height - 0.32) / 2, 0],
-    "#4d5d66",
-  );
+  // 设备门后的开口扩成共用收货区，楼内通道延伸到两房之间。
+  const lowerShell = (
+    span: number,
+    depth: number,
+    base: number,
+    top: number,
+    color: string,
+    finish?: typeof foundation,
+  ) => {
+    const openingTop = equipmentGate
+      ? Math.min(
+          top,
+          equipmentGate.height + equipmentThresholdY + receivingCeilingMargin,
+        )
+      : base;
+    if (top > openingTop)
+      box(
+        target,
+        [span, top - openingTop, depth],
+        [0, (top + openingTop) / 2, 0],
+        color,
+        finish,
+      );
+    if (!access || openingTop <= base) return;
+    const h = openingTop - base;
+    const y = (openingTop + base) / 2;
+    const reveal = top < 1 ? 0.18 : 0.12;
+    const [x] = access.gate.point;
+    const half = access.gate.width / 2 + reveal;
+    const back = access.staging.center[1] - access.staging.depth / 2 - reveal;
+    const near = access.staging.center[1] + access.staging.depth / 2 + reveal;
+    const right =
+      access.distribution.x + access.distribution.width / 2 + reveal;
+    const block = (left: number, right: number, from: number, to: number) =>
+      box(
+        target,
+        [right - left, h, to - from],
+        [(left + right) / 2, y, (from + to) / 2],
+        color,
+        finish,
+      );
+    block(-span / 2, span / 2, -depth / 2, back);
+    block(-span / 2, x - half, back, depth / 2);
+    block(x + half, span / 2, near, depth / 2);
+    block(right, span / 2, back, near);
+  };
+  lowerShell(width - 0.42, depth - 0.42, 0, height - 0.32, "#4d5d66");
   box(
     target,
     [width - 0.22, 0.18, depth - 0.22],
@@ -382,14 +452,8 @@ function facade(
         );
     }
   }
-  box(
-    target,
-    [width + 0.106, 0.57, depth + 0.106],
-    [0, 0.285, 0],
-    "#a39c8d",
-    foundation,
-  );
-  box(target, [width + 0.11, 0.043, depth + 0.11], [0, 0.592, 0], "#616764");
+  lowerShell(width + 0.106, depth + 0.106, 0, 0.57, "#a39c8d", foundation);
+  lowerShell(width + 0.11, depth + 0.11, 0.5705, 0.6135, "#616764");
   const wallMargin = {
     roughness: 0.98,
     map: surfaceTexture((u, v, grain) => {
@@ -413,7 +477,15 @@ function facade(
     -0.022,
     wallMargin,
   );
-  facadeElevations(target, width, height, depth, bands);
+  facadeElevations(
+    target,
+    width,
+    height,
+    depth,
+    bands,
+    undefined,
+    equipmentGate,
+  );
   for (const x of [-width / 2 + 0.055, width / 2 - 0.055])
     for (const z of [-depth / 2 + 0.055, depth / 2 - 0.055])
       box(
@@ -739,6 +811,181 @@ function pavementPaint(
   return mark;
 }
 
+function equipmentDoor(
+  parent: THREE.Group,
+  gate: EquipmentGate,
+  section = false,
+) {
+  const portal = new THREE.Group();
+  portal.name = "equipment-entrance";
+  portal.position.set(...gate.point);
+  portal.position.y = equipmentThresholdY;
+  parent.add(portal);
+  const metal = { roughness: 0.53, metalness: 0.23 };
+  for (const side of [-1, 1]) {
+    const x = side * (gate.width / 2 + 0.065);
+    box(
+      portal,
+      [0.13, gate.height, 0.26],
+      [x, gate.height / 2, 0],
+      "#4a5559",
+      metal,
+    ).name = "equipment-entrance-jamb";
+    for (const y of [0.27, 0.47, 0.67])
+      box(portal, [0.13, 0.1, 0.01], [x, y, 0.133], "#ad8a4e");
+  }
+  box(
+    portal,
+    [gate.width + 0.26, 0.32, 0.3],
+    [0, gate.height + 0.16, 0],
+    "#4f626b",
+    metal,
+  ).name = "equipment-entrance-head";
+  floorPlaque(
+    portal,
+    "equipment-entrance-sign",
+    "设备入口",
+    [0, gate.height + 0.59, 0.08],
+    [2.05, 0.32],
+    "wall",
+  );
+  if (section) return portal;
+  const shutter = new THREE.Group();
+  shutter.name = "equipment-entrance-shutter";
+  portal.add(shutter);
+  const curtain = gate.height - gate.displayClearance;
+  const shutterFinish = surfaceTexture(
+    (_u, v, grain) => {
+      const seam = (v * (curtain / 0.13)) % 1;
+      const ridge = 1 - THREE.MathUtils.smoothstep(0.04, 0.18, seam);
+      const tone = 237 - 62 * ridge + 2 * grain;
+      return [tone, tone, tone, 255];
+    },
+    64,
+    640,
+  );
+  box(
+    shutter,
+    [gate.width - 0.014, curtain - 0.027, 0.066],
+    [0, gate.displayClearance + (curtain + 0.027) / 2, 0.026],
+    "#637178",
+    { ...metal, map: shutterFinish },
+  ).name = "equipment-shutter-panel";
+  box(
+    shutter,
+    [gate.width - 0.016, 0.055, 0.076],
+    [0, gate.displayClearance + 0.0275, 0.027],
+    "#3f5058",
+    metal,
+  );
+  for (const y of [0.07, 0.16, 0.25])
+    box(
+      portal,
+      [gate.width, 0.018, 0.021],
+      [0, gate.height + y, 0.155],
+      "#66777b",
+    );
+  box(
+    portal,
+    [gate.width + 0.84, 0.12, 1.14],
+    [0, gate.height + 0.42, 0.47],
+    "#647577",
+    metal,
+  ).name = "equipment-entrance-canopy";
+  return portal;
+}
+
+function receivingInterior(parent: THREE.Group, access: EquipmentAccess) {
+  const [x, , entry] = access.gate.point;
+  const { staging, distribution } = access;
+  const half = access.gate.width / 2;
+  const h = access.gate.height + receivingCeilingMargin;
+  const front = entry - 0.13;
+  const near = staging.center[1] + staging.depth / 2;
+  const back = staging.center[1] - staging.depth / 2;
+  const left = x - half;
+  const right = distribution.x + distribution.width / 2;
+  const y = equipmentThresholdY + h / 2;
+  const lining = "#899491";
+  const longWall = (edge: number, from: number, to: number) =>
+    box(parent, [0.15, h, to - from], [edge, y, (from + to) / 2], lining);
+  longWall(left - 0.075, back, front).name = "equipment-entrance-reveal";
+  longWall(x + half + 0.075, near, front).name = "equipment-entrance-reveal";
+  longWall(right + 0.075, back, near);
+  box(
+    parent,
+    [right - x - half, h, 0.15],
+    [(right + x + half) / 2, y, near + 0.075],
+    lining,
+  );
+  // 从外面只能看见公共通道的起步，转去楼层可看完整平面。
+  const exitLeft = distribution.x - distribution.width / 2;
+  box(
+    parent,
+    [exitLeft - left, h, 0.15],
+    [(left + exitLeft) / 2, y, back - 0.075],
+    lining,
+  );
+  box(
+    parent,
+    [right - exitLeft, h, 0.12],
+    [distribution.x, y, back - 0.13],
+    "#637071",
+  );
+  for (const [lightX, lightZ] of [
+    [x, entry - 1.35],
+    [x + 0.4, staging.center[1]],
+    [staging.center[0], staging.center[1]],
+    [distribution.x, staging.center[1]],
+  ]) {
+    const lamp = box(
+      parent,
+      [1.18, 0.045, 0.16],
+      [lightX, equipmentThresholdY + h - 0.05, lightZ],
+      "#e2e5d9",
+    );
+    lamp.material.emissive.set("#afa788");
+    lamp.material.emissiveIntensity = 0.55;
+    const light = new THREE.PointLight("#f1e6d0", 14, 5.7);
+    light.position.set(lightX, equipmentThresholdY + h - 0.14, lightZ);
+    parent.add(light);
+  }
+}
+
+function equipmentApron(
+  building: THREE.Group,
+  { gate, apron }: SiteEquipmentAccess,
+  paving: NonNullable<Parameters<typeof siteSurface>[4]>,
+) {
+  const [x, , edge] = gate.point;
+  const surface = siteSurface(
+    building,
+    {
+      center: [x, edge + apron.width / 2],
+      width: apron.depth,
+      depth: apron.width,
+    },
+    "#85857a",
+    equipmentThresholdY - 0.065,
+    paving,
+    0.13,
+  );
+  surface.name = "equipment-entrance-apron";
+  const rise = (distance: number) =>
+    THREE.MathUtils.lerp(
+      equipmentThresholdY,
+      yardLevel,
+      distance / apron.width,
+    );
+  const vertices = surface.geometry.getAttribute("position");
+  for (let i = 0; i < vertices.count; i++) {
+    const distance = vertices.getZ(i) + surface.position.z - edge;
+    vertices.setY(i, vertices.getY(i) + rise(distance) - equipmentThresholdY);
+  }
+  surface.geometry.computeVertexNormals();
+  return surface;
+}
+
 function siteLandscape(plan: THREE.Group) {
   const bark = surfaceTexture(
     (u, v, grain) => {
@@ -847,7 +1094,7 @@ function serviceCurb(
     .lineTo(0.035, 0.091)
     .lineTo(0, 0.061)
     .closePath();
-  const taper = Math.min(0.62, (end - start) / 3);
+  const taper = Math.min(0.84, (end - start) / 3);
   const fullStart = start + taper;
   const fullEnd = end - taper;
   const blocks = Math.ceil((fullEnd - fullStart) / 2.4);
@@ -859,7 +1106,7 @@ function serviceCurb(
     end,
   ];
   const height = (z: number) =>
-    THREE.MathUtils.lerp(0.44, 1, Math.min(z - start, end - z, taper) / taper);
+    THREE.MathUtils.lerp(0.42, 1, Math.min(z - start, end - z, taper) / taper);
   for (let i = 1; i < edges.length; i++) {
     const gap = Math.min(0.012, (edges[i] - edges[i - 1]) * 0.1);
     const from = edges[i - 1] + gap / 2;
@@ -876,6 +1123,7 @@ function serviceCurb(
       );
     geometry.computeVertexNormals();
     const curb = new THREE.Mesh(geometry, material);
+    curb.name = "campus-service-curb";
     curb.scale.x = side;
     curb.position.set(roadEdge + side * 0.007, 0, from);
     plan.add(curb);
@@ -1219,7 +1467,6 @@ function backupHousing(
   labelObstacles: CampusLabelObstacle[],
 ) {
   const casework = new THREE.Group();
-  casework.position.x = -0.26;
   group.add(casework);
   const enamel = { roughness: 0.72, metalness: 0.08 };
   labelObstacles.push(
@@ -1314,6 +1561,61 @@ function yardOutline(
   return border;
 }
 
+function backupPowerConnection(
+  plan: THREE.Group,
+  backup: NonNullable<ReturnType<typeof campusSitePlan>>["backup"],
+) {
+  const frame = new THREE.MeshStandardMaterial({
+    color: "#747b73",
+    roughness: 0.92,
+  });
+  const iron = new THREE.MeshStandardMaterial({
+    color: "#424d49",
+    roughness: 0.93,
+  });
+  for (const point of [backup.eastWell, backup.westWell]) {
+    const cover = new THREE.Group();
+    cover.name = "backup-power-cable-well";
+    cover.position.set(...point);
+    plan.add(cover);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.34, 0.034, 24),
+      frame,
+    );
+    const lid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.265, 0.265, 0.023, 24),
+      iron,
+    );
+    lid.position.y = 0.013;
+    cover.add(base, lid);
+  }
+  floorPlaque(
+    plan,
+    "backup-power-building-inlet",
+    "配电接入",
+    [backup.inlet[0] + 0.55, backup.inlet[1] + 0.01, backup.inlet[2]],
+    [1.02, 0.34],
+    "ground",
+  );
+  const route = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(
+      backup.conduit.map((point) => new THREE.Vector3(...point)),
+    ),
+    new THREE.LineDashedMaterial({
+      color: "#9ee7de",
+      dashSize: 0.37,
+      gapSize: 0.19,
+      depthTest: false,
+    }),
+  );
+  route.name = "backup-power-underground-route";
+  route.renderOrder = 4;
+  route.computeLineDistances();
+  route.visible = false;
+  plan.add(route);
+  return route;
+}
+
 function yardTransitCrate(
   group: THREE.Group,
   x: number,
@@ -1360,8 +1662,7 @@ function yardTransitCrate(
 function outdoorEquipment(
   group: THREE.Group,
   zone: NonNullable<ReturnType<typeof campusSitePlan>>["zones"][number],
-  width: number,
-  depth: number,
+  backup: NonNullable<ReturnType<typeof campusSitePlan>>["backup"],
   shadow: THREE.MeshBasicMaterial,
   labelObstacles: CampusLabelObstacle[],
 ) {
@@ -1374,57 +1675,253 @@ function outdoorEquipment(
       coolingHousing(group, z, labelObstacles);
     }
   } else if (zone.kind === "backup") {
-    contactShadow(group, shadow, 6.55, 4.2, [-0.16, 0.024, 0.13]);
-    labelObstacles.push(
-      outdoorPlinth(group, [5.8, 0.19, 3.4], [-0.26, 0.115, 0]),
+    const equipment = new THREE.Group();
+    equipment.name = "backup-power-equipment";
+    equipment.position.set(
+      backup.boxCenter[0] - group.position.x,
+      0,
+      backup.boxCenter[1] - group.position.z,
     );
-    backupHousing(group, labelObstacles);
-  } else {
-    const paint = new THREE.MeshStandardMaterial({
-      color: "#a0a18b",
+    equipment.rotation.y = Math.PI / 2;
+    group.add(equipment);
+    contactShadow(equipment, shadow, 6.55, 4.2, [0.1, 0.024, 0.13]);
+    const plinth = outdoorPlinth(
+      equipment,
+      [backup.plinth[1], 0.19, backup.plinth[0]],
+      [0, 0.115, 0],
+    );
+    plinth.name = "backup-power-plinth";
+    labelObstacles.push(plinth);
+    backupHousing(equipment, labelObstacles);
+  }
+}
+
+function loadingYard(
+  group: THREE.Group,
+  loading: LoadingPlan,
+  access: SiteEquipmentAccess,
+  driveway: NonNullable<
+    ReturnType<typeof campusSitePlan>
+  >["zones"][number]["access"],
+  shadow: THREE.MeshBasicMaterial,
+  labelObstacles: CampusLabelObstacle[],
+) {
+  const { bay, unloading, maintenance, van } = loading;
+  const dx = group.position.x;
+  const dz = group.position.z;
+  const paint = (color: string) =>
+    new THREE.MeshStandardMaterial({
+      color,
       roughness: 0.98,
+      transparent: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
     });
-    const towardRoad = Math.sign(zone.access.center[0] - group.position.x);
-    const openEnd = towardRoad * width * 0.32;
-    const closedEnd = -towardRoad * width * 0.36;
-    const bayWidth = zone.access.depth / 2 - 0.08;
-    const stripe = 0.08;
-    const stripeY = yardLevel + 0.0008;
-    // 开口朝向接入道口，两条泊位和道路使用同一通行轴线。
-    for (const z of [-bayWidth, 0, bayWidth])
-      pavementPaint(
-        group,
-        [(openEnd + closedEnd) / 2, stripeY, z],
-        Math.abs(closedEnd - openEnd) - stripe,
-        stripe,
-        paint,
-      ).name = "campus-yard-bay-line";
+  const white = paint("#b2b4ac");
+  const yellow = paint("#bda56c");
+  const stripeY = yardLevel + 0.001;
+  for (const side of [-1, 1]) {
     pavementPaint(
       group,
-      [closedEnd, stripeY, 0],
-      stripe,
-      bayWidth * 2 + stripe,
-      paint,
-    ).name = "campus-yard-bay-stop";
-    box(
-      group,
-      [width * 0.84, 0.14, 0.14],
-      [0, 0.08, -depth / 2 + 0.24],
-      "#77848b",
+      [
+        bay.center[0] - dx,
+        stripeY,
+        bay.center[1] - dz + (side * bay.depth) / 2,
+      ],
+      bay.width,
+      0.09,
+      white,
+    ).name = "campus-yard-bay-line";
+  }
+  pavementPaint(
+    group,
+    [bay.center[0] - bay.width / 2 - dx, stripeY, bay.center[1] - dz],
+    0.09,
+    bay.depth,
+    white,
+  ).name = "campus-yard-bay-stop";
+  const transferX = unloading.center[0];
+  const doorZ = access.point[2];
+  const yardEdge = driveway.center[0] - driveway.width / 2;
+  const roadEdge = driveway.center[0] + driveway.width / 2;
+  const doorX = access.point[0];
+  const frontOfYard = access.apron.center[0] + access.apron.width / 2;
+  const surfaceY = (x: number) => {
+    if (x < frontOfYard)
+      return THREE.MathUtils.lerp(
+        equipmentThresholdY,
+        yardLevel,
+        (x - doorX) / access.apron.width,
+      );
+    return (
+      yardLevel *
+      (1 - THREE.MathUtils.clamp((x - yardEdge) / driveway.width, 0, 1))
     );
-    // 周转箱沿背边摆放，给接入道口、周转标线和场坪中部留空。
-    for (const [x, span, size, height] of [
-      [width * 0.12, 1.9, 1.44, 1.06],
-      [width * 0.34, 1.62, 1.3, 0.88],
-    ]) {
-      const z = -depth / 2 + 1.64;
-      contactShadow(group, shadow, span + 0.22, size + 0.29, [x, 0.023, z]);
-      labelObstacles.push(...yardTransitCrate(group, x, z, span, size, height));
+  };
+  for (let x = doorX + 0.42; x < roadEdge - 0.22; x += 0.67) {
+    const length = x < frontOfYard || x > yardEdge ? 0.24 : 0.4;
+    const marker = pavementPaint(
+      group,
+      [x - dx, surfaceY(x) + 0.003, doorZ - dz],
+      length,
+      0.085,
+      yellow,
+    );
+    marker.name = "campus-door-approach-mark";
+  }
+  floorPlaque(
+    group,
+    "campus-yard-unloading-sign",
+    "卸货区",
+    [transferX - dx, stripeY + 0.006, unloading.center[1] - dz - 0.58],
+    [1.32, 0.42],
+    "ground",
+  );
+
+  pavementPaint(
+    group,
+    [maintenance.center[0] - dx, stripeY, maintenance.center[1] - dz],
+    maintenance.width,
+    maintenance.depth,
+    paint("#768782"),
+  ).name = "campus-yard-maintenance";
+  floorPlaque(
+    group,
+    "campus-yard-maintenance-sign",
+    "维护周转",
+    [
+      maintenance.center[0] - dx - 1.9,
+      stripeY + 0.006,
+      maintenance.center[1] - dz + 0.76,
+    ],
+    [1.8, 0.38],
+    "ground",
+  );
+  for (const [x, width, depth, height] of [
+    [10.2, 1.6, 1.27, 0.86],
+    [12.28, 1.42, 1.2, 0.73],
+  ]) {
+    const z = maintenance.center[1] - dz - 0.28;
+    contactShadow(group, shadow, width + 0.24, depth + 0.23, [
+      x - dx,
+      yardLevel + 0.003,
+      z,
+    ]);
+    labelObstacles.push(
+      ...yardTransitCrate(group, x - dx, z, width, depth, height),
+    );
+  }
+  const cartBase = new THREE.Group();
+  cartBase.position.y = yardLevel - floorFinishHeight;
+  group.add(cartBase);
+  labelObstacles.push(
+    ...floorServiceCart(cartBase, {
+      name: "维护推车",
+      kind: "cart",
+      center: [7.65 - dx, maintenance.center[1] - dz - 0.32],
+      width: 1.12,
+      depth: 0.85,
+      height: 0.87,
+    }),
+  );
+
+  const pose = loadingVehiclePose(loading, 1);
+  const vehicle = new THREE.Group();
+  vehicle.name = "campus-sample-delivery-van";
+  vehicle.position.set(pose.x - dx, yardLevel, pose.z - dz);
+  group.add(vehicle);
+  const rear = -van.rearOverhang;
+  const nose = rear + van.length;
+  const half = van.width / 2;
+  const mid = (rear + nose) / 2;
+  contactShadow(vehicle, shadow, van.length + 0.4, van.width + 0.35, [
+    mid,
+    0.003,
+    0,
+  ]);
+  const finish = { roughness: 0.42, metalness: 0.13 };
+  const body = "#c7c7ba";
+  box(
+    vehicle,
+    [van.length, 0.58, van.width - 0.12],
+    [mid, 0.59, 0],
+    "#727d7d",
+    finish,
+  ).name = "campus-delivery-van-body";
+  box(
+    vehicle,
+    [2.75 - rear - 0.029, van.height - 0.88, van.width - 0.1],
+    [(rear + 2.75 + 0.029) / 2, (van.height + 0.88) / 2, 0],
+    body,
+    finish,
+  );
+  box(
+    vehicle,
+    [nose - 2.75 - 0.02, 0.56, van.width - 0.16],
+    [(nose + 2.75 - 0.02) / 2, 1.06, 0],
+    body,
+    finish,
+  );
+  const windshield = box(
+    vehicle,
+    [0.045, 0.56, van.width - 0.33],
+    [2.91, 1.61, 0],
+    "#425b63",
+    { roughness: 0.25 },
+  );
+  windshield.rotation.z = 0.54;
+  const rubber = new THREE.MeshStandardMaterial({
+    color: "#2f3437",
+    roughness: 0.93,
+  });
+  const hub = new THREE.MeshStandardMaterial({
+    color: "#8b9293",
+    metalness: 0.52,
+  });
+  for (const side of [-1, 1]) {
+    box(
+      vehicle,
+      [0.65, 0.42, 0.016],
+      [2.31, 1.63, side * (half - 0.043)],
+      "#465d64",
+    );
+    box(
+      vehicle,
+      [0.017, 0.39, 0.09],
+      [rear + 0.012, 1.01, side * (half - 0.123)],
+      "#903f3f",
+    );
+    box(
+      vehicle,
+      [0.012, 0.17, 0.26],
+      [nose - 0.007, 1.01, side * (half - 0.25)],
+      "#e2d9af",
+    );
+    for (const x of [0, 2.88]) {
+      const tire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.18, 18),
+        rubber,
+      );
+      tire.rotation.x = Math.PI / 2;
+      tire.position.set(x, 0.32, side * (half - 0.105));
+      vehicle.add(tire);
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.137, 0.137, 0.016, 16),
+        hub,
+      );
+      cap.rotation.x = Math.PI / 2;
+      cap.position.set(x, 0.32, side * (half - 0.014));
+      vehicle.add(cap);
     }
   }
+  box(vehicle, [0.021, 1.06, 0.016], [rear + 0.009, 1.419, 0], "#7f8987");
+  labelObstacles.push(
+    ...vehicle.children.filter(
+      (part): part is THREE.Mesh =>
+        part instanceof THREE.Mesh && part.material !== shadow,
+    ),
+  );
 }
 
 function exposedFloorStructure(
@@ -1486,8 +1983,7 @@ function exposedFloorStructure(
 
 // 按机房当前取景校准楼层灯光下的可见墙面与地砖。
 const floorFinishColor = "#848e92";
-const corridorFinishColor = "#8b9599";
-const serviceAisleFinishColor = "#979f9e";
+const floorRouteColor = "#929c9f";
 const interiorWallColor = "#a0a8ac";
 const floorFinishHeight = 0.05;
 const corridorFinishHeight = 0.033;
@@ -1499,23 +1995,14 @@ function floorFinishes() {
   return { map: createRoomFloorMap(8, 8), roughness, metalness };
 }
 
-function floorConcreteFinish(jointed = false) {
-  const size = jointed ? 512 : 128;
+function floorConcreteFinish() {
   const map = surfaceTexture(
     (u, v, grain) => {
-      let shade = 232 + (concreteSurface(u, v, grain) - 232) * 0.43;
-      if (jointed) {
-        // 楼板顶面的 UV 以 8 米为周期，保留 4 米一道的细缝。
-        const joint = Math.min(
-          Math.abs(u * 2 - Math.round(u * 2)),
-          Math.abs(v * 2 - Math.round(v * 2)),
-        );
-        shade -= 17 * (1 - THREE.MathUtils.smoothstep(joint, 0.0035, 0.0105));
-      }
+      const shade = 232 + (concreteSurface(u, v, grain) - 232) * 0.43;
       return [shade, shade, shade, 255];
     },
-    size,
-    size,
+    128,
+    128,
   );
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   return { map, roughness: 0.96 };
@@ -1606,12 +2093,12 @@ function floorDeck(
   stair?: FloorStair,
   front?: FloorFront,
   finish?: Parameters<typeof box>[4],
-  topMap?: THREE.Texture,
+  topFinish?: THREE.MeshStandardMaterialParameters,
 ) {
   const finishParams = { color, roughness: 0.85, ...finish };
   const body = new THREE.MeshStandardMaterial(finishParams);
-  const materials = topMap
-    ? [body, new THREE.MeshStandardMaterial({ ...finishParams, map: topMap })]
+  const materials = topFinish
+    ? [body, new THREE.MeshStandardMaterial(topFinish)]
     : body;
   const place = (
     x1: number,
@@ -1621,7 +2108,7 @@ function floorDeck(
     frame = parent,
   ) => {
     const geometry = new THREE.BoxGeometry(x2 - x1, thickness, z2 - z1);
-    if (topMap) {
+    if (topFinish) {
       // BoxGeometry 的第三组为 +Y 顶面，其他面沿用断面材质。
       const { start, count } = geometry.groups[2];
       const end = start + count;
@@ -1726,7 +2213,6 @@ function floorStair(
   upper: boolean,
   partOfBuilding: boolean,
   finish: ReturnType<typeof floorFinishes>,
-  approachColor: string,
   labelObstacles: CampusLabelObstacle[],
 ) {
   const { left, right, near, far } = stairOpening(stair);
@@ -1783,7 +2269,7 @@ function floorStair(
     plan,
     [stair.width, 0.055, near - corridorEdge],
     [x, surface - 0.0275, (near + corridorEdge) / 2],
-    approachColor,
+    floorRouteColor,
     finish,
   );
   approach.name = "floor-stair-approach";
@@ -1881,12 +2367,15 @@ function buildingSection(
   const [width, height, depth] = building.size;
   const entrance = campusBuildingEntrance(building.id);
   facadeElevations(section, width, height, depth, floors.length, entrance);
+  // 勒脚保留外边沿，内面退入楼层墙体，避免两者共享可见表面。
+  const plinthThickness = 0.2;
+  const plinthInset = 0.045;
   box(
     section,
-    [width - 0.14, 0.638, 0.24],
-    [0, 0.319, -depth / 2 + 0.065],
+    [width - 0.14, 0.638, plinthThickness],
+    [0, 0.319, -depth / 2 + plinthInset],
     "#878779",
-  );
+  ).name = "building-rear-section-plinth";
   const leftSide = entrance
     ? [
         [-depth / 2 + 0.185, entrance.point[2] - entrance.width / 2],
@@ -1896,8 +2385,8 @@ function buildingSection(
   for (const [start, end] of leftSide)
     box(
       section,
-      [0.24, 0.638, end - start],
-      [-width / 2 + 0.065, 0.319, (start + end) / 2],
+      [plinthThickness, 0.638, end - start],
+      [-width / 2 + plinthInset, 0.319, (start + end) / 2],
       "#878779",
     );
   const roof = height - 0.145;
@@ -1980,7 +2469,7 @@ function floorEnvelope(
     [width - 0.38, 1.27, floorRearWallThickness],
     [0, 0.6475, back],
     interiorWallColor,
-  );
+  ).name = "floor-corridor-rear-wall";
   box(plan, [width - 0.42, 0.14, 0.035], [0, 0.1, back + 0.087], "#7f8a8e");
   box(plan, [width - 0.38, 0.046, 0.194], [0, 1.293, back], section);
   box(
@@ -2036,6 +2525,92 @@ function floorDoorLight(
     "#c8c8b5",
   );
   return body;
+}
+
+function floorEquipmentRoute(
+  plan: THREE.Group,
+  access: EquipmentAccess,
+  finish: ReturnType<typeof floorFinishes>,
+  exterior = false,
+) {
+  const [x, , entry] = access.gate.point;
+  const half = access.gate.width / 2;
+  const { distribution, staging } = access;
+  const [stagingX, stagingZ] = staging.center;
+  const near = stagingZ + staging.depth / 2;
+  const back = stagingZ - staging.depth / 2;
+  const stagingRight = stagingX + staging.width / 2;
+  const corridorLeft = distribution.x - distribution.width / 2;
+  const corridorRight = distribution.x + distribution.width / 2;
+  const crossingNear = stagingZ + distribution.crossingWidth / 2;
+  const crossingBack = stagingZ - distribution.crossingWidth / 2;
+  const passage = new THREE.Group();
+  passage.name = "floor-equipment-passage";
+  plan.add(passage);
+  const piece = (
+    left: number,
+    right: number,
+    from: number,
+    to: number,
+    color = floorRouteColor,
+  ) => {
+    const floor = box(
+      passage,
+      [right - left, 0.018, from - to],
+      [(left + right) / 2, corridorFinishHeight - 0.009, (from + to) / 2],
+      color,
+      finish,
+    );
+    floorSurfaceUV(floor);
+    return floor;
+  };
+  // 收货区的暂放面与通行带齐平拼接，通行色贯穿两个转角。
+  piece(x - half, x + half, entry, crossingNear).name = "floor-equipment-entry";
+  piece(x + half, corridorRight, near, crossingNear, floorFinishColor).name =
+    "floor-receiving-staging";
+  piece(x - half, stagingRight, crossingNear, crossingBack).name =
+    "floor-shared-receiving";
+  piece(stagingRight, corridorRight, crossingNear, crossingBack).name =
+    "floor-distribution-crossing";
+  piece(x - half, corridorLeft, crossingBack, back, floorFinishColor).name =
+    "floor-receiving-staging";
+  piece(
+    corridorLeft,
+    corridorRight,
+    crossingBack,
+    exterior ? back : distribution.endZ,
+  ).name = "floor-connecting-corridor";
+  if (!exterior) {
+    floorPlaque(
+      plan,
+      "floor-connecting-corridor-sign",
+      "公共通道",
+      [distribution.x, corridorFinishHeight + 0.006, 1.7],
+      [1.48, 0.36],
+      "ground",
+    );
+  }
+
+  const paint = new THREE.MeshStandardMaterial({
+    color: "#b6a16b",
+    roughness: 0.92,
+  });
+  for (let z = entry - 0.42; z > near - 0.58; z -= 0.84)
+    pavementPaint(
+      plan,
+      [x, corridorFinishHeight + 0.0035, z],
+      0.085,
+      0.48,
+      paint,
+    ).name = "floor-equipment-route-mark";
+  floorPlaque(
+    plan,
+    "equipment-receiving-floor-sign",
+    "共用收货区",
+    [stagingX - 0.45, corridorFinishHeight + 0.006, (back + crossingBack) / 2],
+    [1.85, 0.41],
+    "ground",
+  );
 }
 
 function floorPlaque(
@@ -2794,6 +3369,7 @@ function floorDoor(
   group: THREE.Group,
   { x, z, width }: FloorArea["doorway"],
   room: boolean,
+  finish: ReturnType<typeof floorFinishes>,
 ) {
   if (room) {
     const fixture = new THREE.Group();
@@ -2806,10 +3382,11 @@ function floorDoor(
     group,
     [width - 0.012, 0.02, 0.258],
     [x, floorFinishHeight - 0.007, z],
-    "#949fa1",
-    { metalness: 0.17, roughness: 0.8 },
+    floorRouteColor,
+    finish,
   );
   sill.name = "floor-door-sill";
+  floorSurfaceUV(sill);
   const height = supportDoorHeight;
   const frame = "#607779";
   for (const side of [-1, 1])
@@ -2853,7 +3430,6 @@ function floorApproach(
   end: number,
   finish: ReturnType<typeof floorFinishes>,
   thresholdY: number,
-  color: string,
 ) {
   const thickness = 0.034;
   const length = end - start;
@@ -2861,7 +3437,7 @@ function floorApproach(
     plan,
     [width, thickness, length],
     [x, (corridorFinishHeight + thresholdY - thickness) / 2, (start + end) / 2],
-    color,
+    floorRouteColor,
     finish,
   );
   const positions = access.geometry.getAttribute("position");
@@ -2881,7 +3457,6 @@ function floorServiceAisle(
   group: THREE.Group,
   floor: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>,
   area: FloorArea,
-  finish: ReturnType<typeof floorFinishes>,
   shelf?: ReturnType<typeof floorPowerInspectionShelf>,
 ) {
   const { equipment, doorway, serviceAisle } = area;
@@ -2929,9 +3504,12 @@ function floorServiceAisle(
         [aisleEdge, stop],
       ];
   }
+  const mouth = doorway.width / 2;
+  const sillEnd = doorway.z + 0.13;
   const points = [
-    [doorway.x - half, doorway.z],
-    [doorway.x + half, doorway.z],
+    [doorway.x - mouth, doorway.z],
+    [doorway.x + mouth, doorway.z],
+    [doorway.x + mouth, sillEnd],
     [doorway.x + half, turnStart],
     [gap + half, turnEnd],
     [gap + half, front],
@@ -2941,11 +3519,12 @@ function floorServiceAisle(
     [gap - half, front],
     [gap - half, turnEnd],
     [doorway.x - half, turnStart],
+    [doorway.x - mouth, sillEnd],
   ];
   const addSurface = (
     polygon: number[][],
-    material: THREE.MeshStandardMaterial,
     name: string,
+    material: THREE.MeshStandardMaterial,
   ) => {
     const shape = new THREE.Shape(
       polygon.map(([x, z]) => new THREE.Vector2(x, -z)),
@@ -2960,7 +3539,7 @@ function floorServiceAisle(
     floorSurfaceUV(mesh);
   };
 
-  // 两种铺面拼成同一平面。保留底板侧面供拾取和外轮廓，避免贴面盖住柜前印字。
+  // 两种明度共用地砖，以两块齐平的顶面拼接，保持通道的位置与净空。
   const index = floor.geometry.getIndex()!.array;
   const normals = floor.geometry.getAttribute("normal");
   const sides: number[] = [];
@@ -2980,17 +3559,12 @@ function floorServiceAisle(
       [width / 2, depth / 2],
       [-width / 2, depth / 2],
     ],
-    floor.material,
     "floor-room-finish-surround",
+    floor.material,
   );
-  addSurface(
-    points,
-    new THREE.MeshStandardMaterial({
-      ...finish,
-      color: serviceAisleFinishColor,
-    }),
-    "floor-service-aisle",
-  );
+  const route = floor.material.clone();
+  route.color.set(floorRouteColor);
+  addSurface(points, "floor-service-aisle", route);
 }
 
 function floorGrilleBands(group: THREE.Group) {
@@ -3054,11 +3628,6 @@ export function createCampusGeometry(
   const site = scope.kind === "campus";
   const building = scope.kind === "building";
   const floorPlan = campusFloorPlan(scope.id);
-  const corridorColor = floorPlan?.areas.some(
-    ({ serviceAisle }) => serviceAisle,
-  )
-    ? serviceAisleFinishColor
-    : corridorFinishColor;
   let stairLanding: THREE.Group | undefined;
   const floorFinish = floorPlan && floorFinishes();
   const wallContact = floorPlan && floorContactFinish();
@@ -3148,8 +3717,10 @@ export function createCampusGeometry(
       else outline(slab, building ? "#78847f" : "#777f78");
     }
   }
+  let powerRoute: THREE.Line | undefined;
   if (sitePlan) {
     siteRoads(plan, sitePlan);
+    powerRoute = backupPowerConnection(plan, sitePlan.backup);
     siteLandscape(plan);
     for (const zone of sitePlan.zones) {
       const apron = siteSurface(
@@ -3185,14 +3756,14 @@ export function createCampusGeometry(
       upstairs ? floorPlan.stair : undefined,
       front,
       floorConcreteFinish(),
-      floorConcreteFinish(true).map,
+      { ...floorFinish!, color: floorFinishColor },
     );
     const { center, width, depth } = floorPlan.corridor;
     const corridor = box(
       plan,
       [width, 0.025, depth],
       [center[0], corridorFinishHeight - 0.0125, center[1]],
-      corridorColor,
+      floorRouteColor,
       floorFinish ?? undefined,
     );
     corridor.name = "floor-corridor";
@@ -3204,7 +3775,7 @@ export function createCampusGeometry(
       plan,
       [width, 0.025, corridorBack - wallFace],
       [center[0], corridorFinishHeight - 0.0125, (corridorBack + wallFace) / 2],
-      corridorColor,
+      floorRouteColor,
       floorFinish!,
     );
     edgeFill.name = "floor-corridor-wall-edge";
@@ -3225,7 +3796,6 @@ export function createCampusGeometry(
       upstairs,
       partOfBuilding,
       floorFinish!,
-      corridorColor,
       labelObstacles,
     );
     const entrance =
@@ -3233,6 +3803,19 @@ export function createCampusGeometry(
         ? campusBuildingEntrance(scope.parent)
         : null;
     floorEnvelope(plan, scope.size[0], scope.size[2], entrance, front);
+    const equipmentAccess = scope.parent && campusEquipmentAccess(scope.parent);
+    if (equipmentAccess && scope.id === equipmentAccess.floorId) {
+      floorEquipmentRoute(plan, equipmentAccess, floorFinish!);
+      labelObstacles.push(
+        ...equipmentDoor(
+          plan,
+          equipmentAccess.gate,
+          partOfBuilding,
+        ).children.filter(
+          (part): part is THREE.Mesh => part instanceof THREE.Mesh,
+        ),
+      );
+    }
     labelObstacles.push(
       floorPlaque(
         plan,
@@ -3251,7 +3834,7 @@ export function createCampusGeometry(
         plan,
         [corridorEdge - edge, 0.04, entrance.width],
         [(edge + corridorEdge) / 2, corridorFinishHeight - 0.02, z],
-        "#98a1a4",
+        floorRouteColor,
         floorFinish!,
       );
       threshold.name = "floor-building-threshold";
@@ -3287,7 +3870,17 @@ export function createCampusGeometry(
         access.material.dispose();
         access.material = pick.material;
       }
-      outdoorEquipment(group, zone, w, d, shadow, labelObstacles);
+      if (zone.kind === "yard" && sitePlan?.equipmentAccess)
+        loadingYard(
+          group,
+          sitePlan.loading,
+          sitePlan.equipmentAccess,
+          zone.access,
+          shadow,
+          labelObstacles,
+        );
+      else if (sitePlan)
+        outdoorEquipment(group, zone, sitePlan.backup, shadow, labelObstacles);
     } else if (site || building) {
       if (building) {
         const floor = createCampusGeometry(
@@ -3310,7 +3903,31 @@ export function createCampusGeometry(
         pick = box(group, [w, 0.58, d], [0, -0.24, 0], "#6ec9d1");
       } else {
         contactShadow(group, shadow, w + 2.2, d + 2.3, [0.32, 0.006, -0.28]);
-        facade(group, w, h, d, campusChildren(child.id).length);
+        const equipmentAccess = sitePlan?.equipmentAccess;
+        const gate =
+          equipmentAccess?.buildingId === child.id
+            ? equipmentAccess.gate
+            : undefined;
+        facade(
+          group,
+          w,
+          h,
+          d,
+          campusChildren(child.id).length,
+          gate ? equipmentAccess! : undefined,
+        );
+        if (equipmentAccess && gate) {
+          labelObstacles.push(
+            equipmentApron(group, equipmentAccess, outdoorPaving!),
+          );
+          floorEquipmentRoute(group, equipmentAccess, floorFinishes(), true);
+          receivingInterior(group, equipmentAccess);
+          labelObstacles.push(
+            ...equipmentDoor(group, gate).children.filter(
+              (part): part is THREE.Mesh => part instanceof THREE.Mesh,
+            ),
+          );
+        }
         const entrance = campusBuildingEntrance(child.id);
         if (entrance && sitePlan?.entrance) {
           const { mainRoad } = sitePlan;
@@ -3456,7 +4073,7 @@ export function createCampusGeometry(
           [doorway.x, (openingTop + wallTop) / 2, wallZ],
           interiorWallColor,
         );
-        floorDoor(group, doorway, room);
+        floorDoor(group, doorway, room, floorFinish!);
         labelObstacles.push(
           floorDoorLight(
             group,
@@ -3517,7 +4134,6 @@ export function createCampusGeometry(
           child.origin[2] + wallZ,
           floorFinish!,
           room ? roomFloorSurfaceY : floorFinishHeight,
-          corridorColor,
         );
         labelObstacles.push(access, {
           frame: group,
@@ -3526,7 +4142,7 @@ export function createCampusGeometry(
             new THREE.Vector3(sides[2], openingTop, doorway.z + 0.13),
           ),
         });
-        floorServiceAisle(group, pick, area, floorFinish!, inspectionShelf);
+        floorServiceAisle(group, pick, area, inspectionShelf);
         for (const item of equipment) {
           const { kind, width, height, depth, center, name } = item;
           if (kind === "tools" || kind === "cart") {
@@ -3648,7 +4264,11 @@ export function createCampusGeometry(
       : zone?.kind === "heat"
         ? new THREE.Vector3(w * 0.32, 0.08, -d / 2 + 0.5)
         : zone?.kind === "backup"
-          ? new THREE.Vector3(-0.26, 2.42, 0)
+          ? new THREE.Vector3(
+              sitePlan!.backup.boxCenter[0] - group.position.x,
+              2.42,
+              sitePlan!.backup.boxCenter[1] - group.position.z,
+            )
           : new THREE.Vector3(
               labelX,
               zone ? 0.04 : site ? h + 0.8 : labelHeight,
@@ -3698,5 +4318,13 @@ export function createCampusGeometry(
       }
     : undefined;
   arrangeFloors?.(false);
-  return { plan, marks, labelObstacles, arrangeFloors, front, stairLanding };
+  return {
+    plan,
+    marks,
+    labelObstacles,
+    arrangeFloors,
+    front,
+    stairLanding,
+    powerRoute,
+  };
 }

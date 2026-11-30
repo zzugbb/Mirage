@@ -1,4 +1,5 @@
 import roomDefinition from "../assets/public/scenes/room-01.json" with { type: "json" };
+
 import type { SpatialReading } from "./spatial.ts";
 
 export type SpacePoint = [number, number, number];
@@ -108,20 +109,20 @@ export const campusNodes: readonly CampusNode[] = [
     parent: "campus-01",
     name: "备用电源区",
     kind: "outdoor",
-    origin: [10, 0, 4],
-    size: [8, 0, 9],
+    origin: [25.75, 0, -8.75],
+    size: [9.5, 0, 11],
     yaw: 0,
-    description: "一组样板备用电源箱体，面向东侧服务道路。",
+    description: "箱体沿东侧服务路布置，南端道口接侧面的检修场地。",
   },
   {
     id: "outdoor-yard",
     parent: "campus-01",
     name: "维护场坪",
     kind: "outdoor",
-    origin: [26, 0, 2.5],
-    size: [10, 0, 15],
+    origin: [10.1, 0, 5],
+    size: [8.6, 0, 13],
     yaw: 0,
-    description: "沿东侧服务道路布置的临时装卸和周转场地。",
+    description: "场坪中部装卸，北侧维护周转，南侧搬运带接设备门。",
   },
 ];
 
@@ -313,6 +314,49 @@ export function campusBuildingEntrance(
     : null;
 }
 
+export function campusEquipmentAccess(buildingId: string) {
+  const building = campusById(buildingId);
+  const room = campusById(campusRoomId)!;
+  const floor = campusById(room.parent!)!;
+  if (building?.id !== floor.parent) return null;
+  const support = campusById("support-a-01")!;
+  const { corridor } = campusFloorPlan(floor.id)!;
+  const gate = {
+    point: [-11.95, 0, building.size[2] / 2] as SpacePoint,
+    width: 2.8,
+    height: 2.8,
+    displayClearance: 1.58,
+  };
+  const staging = {
+    center: [gate.point[0] + 4.6, 7.65] as const,
+    width: 6.4,
+    depth: 3.6,
+  };
+  const roomEdge = room.origin[0] + room.size[0] / 2;
+  const supportEdge = support.origin[0] - support.size[0] / 2;
+  const distribution = {
+    x: (roomEdge + supportEdge) / 2,
+    width: supportEdge - roomEdge - 0.2,
+    crossingWidth: corridor.depth,
+    endZ: corridor.center[1] + corridor.depth / 2,
+  };
+  const [rackWidth, rackHeight, rackDepth] = roomDefinition.rack.size;
+  const load = {
+    width: rackWidth + 0.25,
+    depth: rackDepth + 0.2,
+    height: rackHeight + 0.16,
+  };
+  return {
+    buildingId,
+    floorId: floor.id,
+    roomId: room.id,
+    gate,
+    staging,
+    distribution,
+    load,
+  };
+}
+
 const siteZone = {
   "outdoor-heat": {
     kind: "heat",
@@ -347,6 +391,68 @@ export function campusSitePlan(id: string) {
     building && entry
       ? { ...entry, point: toParentPosition(entry.point, building) }
       : null;
+  const cargo = building && campusEquipmentAccess(building.id);
+  const cargoPoint =
+    cargo && building && toParentPosition(cargo.gate.point, building);
+  const backupArea = campusById("outdoor-backup")!;
+  const boxCenter = [26.85, -10.1] as const;
+  const plinth = [3.4, 5.8] as const;
+  const crossingZ = -6.45;
+  const eastWell = [21.75, 0.021, crossingZ] as SpacePoint;
+  const westWell = [14.25, -0.049, crossingZ] as SpacePoint;
+  const inlet = [5.25, -0.049, crossingZ] as SpacePoint;
+  const backup = {
+    boxCenter,
+    plinth,
+    entranceZ: -5.3,
+    serviceWidth:
+      boxCenter[0] -
+      plinth[0] / 2 -
+      (backupArea.origin[0] - backupArea.size[0] / 2),
+    eastWell,
+    westWell,
+    inlet,
+    conduit: [
+      [boxCenter[0], -0.65, boxCenter[1]],
+      [23.3, -0.65, boxCenter[1]],
+      [23.3, -0.65, crossingZ],
+      [eastWell[0], -0.65, crossingZ],
+      [westWell[0], -0.65, crossingZ],
+      [inlet[0], -0.65, crossingZ],
+      inlet,
+    ] satisfies SpacePoint[],
+  };
+  const yard = campusById("outdoor-yard")!;
+  const yardEdge = yard.origin[0] - yard.size[0] / 2;
+  const loading = {
+    driveway: { centerZ: 4.4, width: 5.3 },
+    bay: { center: [10.75, 4.5], width: 5.1, depth: 2.75 } as const,
+    unloading: { center: [7.02, 4.5], width: 2.35, depth: 2.75 } as const,
+    maintenance: { center: [10.15, 0.25], width: 7.4, depth: 2.65 } as const,
+    van: { length: 4.65, width: 2, height: 2.06, rearOverhang: 0.86 },
+    reverse: { radius: 4.2, startX: 16.55, bayZ: 4.5, stopX: 9.1 },
+    exitTurnX: 12.6,
+  };
+  const equipmentAccess =
+    cargo && cargoPoint
+      ? {
+          ...cargo,
+          point: cargoPoint,
+          apron: {
+            center: [(yardEdge + cargoPoint[0]) / 2, cargoPoint[2]] as const,
+            width: yardEdge - cargoPoint[0],
+            depth: 3,
+          },
+        }
+      : null;
+  const walkWidth = 2.4;
+  const accessNear = loading.driveway.centerZ - loading.driveway.width / 2;
+  const curbReturnMargin = 1.25;
+  const accessFar = equipmentAccess
+    ? equipmentAccess.point[2] +
+      equipmentAccess.apron.depth / 2 +
+      curbReturnMargin
+    : loading.driveway.centerZ + loading.driveway.width / 2;
   const zones = campusChildren(id).flatMap((area) => {
     const item = siteZone[area.id as keyof typeof siteZone];
     if (!item) return [];
@@ -359,14 +465,58 @@ export function campusSitePlan(id: string) {
         id: area.id,
         ...item,
         access: {
-          center: [(roadEdge + zoneEdge) / 2, area.origin[2]] as const,
+          center: [
+            (roadEdge + zoneEdge) / 2,
+            item.kind === "yard"
+              ? (accessNear + accessFar) / 2
+              : item.kind === "backup"
+                ? backup.entranceZ
+                : area.origin[2],
+          ] as const,
           width: Math.abs(roadEdge - zoneEdge),
-          depth: item.kind === "yard" ? 5.2 : 3.2,
+          depth: item.kind === "yard" ? accessFar - accessNear : 3.2,
         },
       },
     ];
   });
-  return { mainRoad, serviceRoad, entrance, zones };
+  return {
+    mainRoad,
+    serviceRoad,
+    entrance,
+    equipmentAccess,
+    loading,
+    backup,
+    walkWidth,
+    zones,
+  };
+}
+
+/** 后轴沿四分之一圆和装卸位轴线行驶，出场朝向园区主路。 */
+export function loadingVehiclePose(
+  loading: NonNullable<ReturnType<typeof campusSitePlan>>["loading"],
+  progress: number,
+  direction: "reverse" | "exit" = "reverse",
+) {
+  const { radius, startX, bayZ, stopX } = loading.reverse;
+  const turnEndX = startX - radius;
+  const arc = (radius * Math.PI) / 2;
+  if (direction === "exit") {
+    const straight = loading.exitTurnX - stopX;
+    const distance = progress * (straight + arc);
+    const angle = Math.max(0, distance - straight) / radius;
+    return {
+      x: stopX + Math.min(straight, distance) + radius * Math.sin(angle),
+      z: bayZ + radius * (1 - Math.cos(angle)),
+      angle: Math.PI / 2 + angle,
+    };
+  }
+  const distance = progress * (arc + turnEndX - stopX);
+  const angle = Math.min(distance / radius, Math.PI / 2);
+  return {
+    x: turnEndX + radius * Math.cos(angle) - Math.max(0, distance - arc),
+    z: bayZ - radius + radius * Math.sin(angle),
+    angle,
+  };
 }
 
 export function campusPath(id: string): CampusNode[] {

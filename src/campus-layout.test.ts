@@ -12,6 +12,7 @@ import {
   campusPosition,
   campusRoomId,
   campusSitePlan,
+  loadingVehiclePose,
 } from "./campus-layout.ts";
 import { spatialSnapshot } from "./spatial.ts";
 
@@ -127,7 +128,84 @@ test("园区建筑入口、道路和室外设施使用连贯的配置边界", ()
     assert.ok(zone.access.width > 0 && zone.access.depth < size[2]);
     assert.equal(campusCoverage(zone.id, new Map()).rooms, 0);
   }
+  const { point, apron } = site.equipmentAccess!;
+  const yard = campusById("outdoor-yard")!;
+  const heat = campusById("outdoor-heat")!;
+  const driveway = site.zones.find(({ id }) => id === yard.id)!.access;
+  assert.ok(
+    yard.origin[2] - yard.size[2] / 2 > heat.origin[2] + heat.size[2] / 2,
+  );
+  assert.ok(apron.center[0] - apron.width / 2 === point[0]);
+  assert.ok(
+    apron.center[0] + apron.width / 2 === yard.origin[0] - yard.size[0] / 2,
+  );
+  const yardGateEnd = driveway.center[1] + driveway.depth / 2;
+  assert.ok(yardGateEnd - (point[2] + apron.depth / 2) >= 1.2);
+  assert.ok(yardGateEnd < yard.origin[2] + yard.size[2] / 2);
+  assert.ok(driveway.depth > 8.9);
   assert.equal(campusSitePlan("floor-a-01"), null);
+});
+
+test("样板厢式车倒入和转向主路驶出时，车体扫掠通过道口并避开维护区", () => {
+  const { loading, serviceRoad, zones, equipmentAccess, walkWidth } =
+    campusSitePlan("campus-01")!;
+  const freightLaneEdge = equipmentAccess!.point[2] - walkWidth / 2;
+  const driveway = zones.find(({ id }) => id === "outdoor-yard")!.access;
+  const roadEdge = serviceRoad.center[0] - serviceRoad.width / 2;
+  const roadFar = serviceRoad.center[0] + serviceRoad.width / 2;
+  const yardEdge = driveway.center[0] - driveway.width / 2;
+  const { van, bay, unloading, maintenance } = loading;
+  const rear = -van.rearOverhang;
+  const front = rear + van.length;
+  const half = van.width / 2;
+  for (const direction of ["reverse", "exit"] as const) {
+    let crossings = 0;
+    for (let step = 0; step <= 400; step++) {
+      const { x, z, angle } = loadingVehiclePose(
+        loading,
+        step / 400,
+        direction,
+      );
+      const sin = Math.sin(angle);
+      const cos = Math.cos(angle);
+      const corners = [
+        [rear, -half],
+        [rear, half],
+        [front, half],
+        [front, -half],
+      ].map(([along, side]) => [
+        x + along * sin + side * cos,
+        z - along * cos + side * sin,
+      ]);
+      const inApron = corners.filter(([x]) => x >= yardEdge && x <= roadEdge);
+      for (const [index, a] of corners.entries()) {
+        const b = corners[(index + 1) % corners.length];
+        assert.ok(a[0] < roadFar);
+        if (a[0] < yardEdge)
+          assert.ok(a[1] > maintenance.center[1] + maintenance.depth / 2);
+        for (const edge of [yardEdge, roadEdge]) {
+          if ((a[0] - edge) * (b[0] - edge) < 0)
+            inApron.push([
+              edge,
+              a[1] + ((b[1] - a[1]) * (edge - a[0])) / (b[0] - a[0]),
+            ]);
+        }
+      }
+      for (const [, z] of inApron) {
+        crossings++;
+        assert.ok(
+          Math.abs(z - loading.driveway.centerZ) <
+            loading.driveway.width / 2 - 0.24,
+        );
+        assert.ok(z < freightLaneEdge);
+      }
+    }
+    assert.ok(crossings > 0);
+  }
+  const parked = loadingVehiclePose(loading, 1);
+  assert.ok(parked.x + rear > unloading.center[0] + unloading.width / 2);
+  assert.ok(parked.x + front < bay.center[0] + bay.width / 2);
+  assert.ok(Math.abs(parked.z - bay.center[1]) + half < bay.depth / 2);
 });
 
 test("上层按唯一码汇总同一机房，保留逐指标有效数与未知读数", () => {

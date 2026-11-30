@@ -13,7 +13,9 @@ import {
 import {
   campusById,
   campusChildren,
+  campusEquipmentAccess,
   campusFloorPlan,
+  campusPosition,
   campusSitePlan,
 } from "./campus-layout.ts";
 import { createCampusGeometry } from "./scene/campus-geometry.ts";
@@ -59,6 +61,40 @@ test("A 栋半剖保留实际标高，分层复原完整二层楼板与标签位
   assert.ok(section.visible && !front.group.visible);
   assert.equal(upper.point.y, sectionY);
   assert.equal(upper.point.z, sectionZ);
+});
+
+test("A 栋半剖的后墙和外侧勒脚分开成面", () => {
+  const building = campusById("building-a")!;
+  const { plan, arrangeFloors } = createCampusGeometry(
+    building,
+    campusChildren(building.id),
+  );
+  plan.updateMatrixWorld(true);
+  const wall = plan.getObjectByName("floor-corridor-rear-wall")!;
+  const plinth = plan.getObjectByName("building-rear-section-plinth")!;
+  const front = new Box3().setFromObject(wall).max.z;
+  assert.ok(front - new Box3().setFromObject(plinth).max.z > 0.035);
+  const surfaces: Mesh[] = [];
+  plan.traverseVisible((object) => {
+    if (object instanceof Mesh && !object.material.transparent)
+      surfaces.push(object);
+  });
+  for (const x of [-2.3, 2.25, 7.3]) {
+    for (const y of [0.21, 0.35, 0.45]) {
+      const ray = new Raycaster(
+        new Vector3(x, y, front + 0.45),
+        new Vector3(0, 0, -1),
+        0,
+        0.7,
+      );
+      const hits = ray.intersectObjects(surfaces, false);
+      assert.equal(hits[0].object, wall);
+      assert.equal(hits[1].object, plinth);
+      assert.ok(hits[1].distance - hits[0].distance > 0.035);
+    }
+  }
+  arrangeFloors!(true);
+  assert.equal(plinth.parent!.visible, false);
 });
 
 test("楼梯两段共用转折平台，二层登记楼梯井在实绘楼板留空", () => {
@@ -161,7 +197,7 @@ test("踏步倒角与扶手共用踏步高度，井口护栏及平台护栏落�
   }
 });
 
-test("楼层室内地坪共用灰底和分格，门洞接入面顺接走廊与房间", () => {
+test("基础地坪与通行带使用两档明度，共用连续地砖和门洞接入面", () => {
   for (const id of ["floor-a-01", "floor-a-02"]) {
     const { corridor, areas } = campusFloorPlan(id)!;
     const { plan, marks } = createCampusGeometry(
@@ -189,7 +225,69 @@ test("楼层室内地坪共用灰底和分格，门洞接入面顺接走廊与�
     );
     assert.ok(Math.abs(stair.max.y - passageTop) < 1e-6);
     const finish = marks[0].pick.material;
+    const routeFinish = (passage as Mesh<BufferGeometry, MeshStandardMaterial>)
+      .material;
     assert.ok(finish.map);
+    assert.ok(
+      routeFinish.color.r > finish.color.r &&
+        routeFinish.color.g > finish.color.g &&
+        routeFinish.color.b > finish.color.b,
+    );
+    const assertFinish = (
+      material: MeshStandardMaterial,
+      color: MeshStandardMaterial["color"],
+    ) => {
+      assert.ok(material.color.equals(color));
+      assert.equal(material.map, finish.map);
+      assert.equal(material.roughness, finish.roughness);
+      assert.equal(material.metalness, finish.metalness);
+    };
+    for (const name of [
+      "floor-corridor",
+      "floor-corridor-wall-edge",
+      "floor-stair-approach",
+      "floor-door-approach",
+      "floor-door-sill",
+      ...(id === "floor-a-01"
+        ? [
+            "floor-building-threshold",
+            "floor-equipment-entry",
+            "floor-shared-receiving",
+            "floor-distribution-crossing",
+            "floor-connecting-corridor",
+          ]
+        : ["floor-service-aisle"]),
+    ]) {
+      const surfaces = plan.getObjectsByProperty("name", name) as Mesh<
+        BufferGeometry,
+        MeshStandardMaterial
+      >[];
+      assert.ok(surfaces.length > 0, name);
+      for (const { material } of surfaces)
+        assertFinish(material, routeFinish.color);
+    }
+    for (const name of id === "floor-a-01"
+      ? ["floor-receiving-staging"]
+      : ["floor-room-finish-surround"]) {
+      const surfaces = plan.getObjectsByProperty("name", name) as Mesh<
+        BufferGeometry,
+        MeshStandardMaterial
+      >[];
+      assert.ok(surfaces.length > 0, name);
+      for (const { material } of surfaces) assertFinish(material, finish.color);
+    }
+    const decks = plan.getObjectsByProperty("name", "floor-deck") as Mesh<
+      BoxGeometry,
+      MeshStandardMaterial | MeshStandardMaterial[]
+    >[];
+    const finishedDecks = decks.filter(({ material }) =>
+      Array.isArray(material),
+    );
+    assert.ok(finishedDecks.length > 0);
+    for (const { material } of finishedDecks) {
+      assert.ok(Array.isArray(material));
+      assertFinish(material[1], finish.color);
+    }
     for (const { child, pick, access } of marks) {
       const area = areas.find(({ id }) => id === child.id)!;
       assert.equal(pick.material.color.getHex(), finish.color.getHex());
@@ -280,7 +378,7 @@ test("首层机房预览沿用机房地坪、门洞两侧收边、柜位和桥�
   }
 });
 
-test("外露楼板各块的混凝土分缝取同一坐标，只用于顶面", () => {
+test("楼板顶面共用室内地砖坐标，断面保留独立材质", () => {
   const building = campusById("building-a")!;
   const { plan, arrangeFloors } = createCampusGeometry(
     building,
@@ -451,6 +549,9 @@ test("二层室内铺面由门口经柜前和低压柜外侧连续铺到巡检�
     MeshStandardMaterial
   >;
   const surround = group.getObjectByName("floor-room-finish-surround") as Mesh;
+  assert.equal(aisle.material.map, pick.material.map);
+  assert.ok(!aisle.material.color.equals(pick.material.color));
+  assert.equal(surround.material, pick.material);
   for (const name of [
     "floor-stair-approach",
     "floor-corridor",
@@ -479,7 +580,17 @@ test("二层室内铺面由门口经柜前和低压柜外侧连续铺到巡检�
     positionRay(x, z).intersectObject(aisle)[0];
   assert.ok(Math.abs(new Box3().setFromObject(aisle).max.y - floorY) < 1e-6);
   assert.ok(Math.abs(new Box3().setFromObject(surround).max.y - floorY) < 1e-6);
-  assert.ok(probe(area.doorway.x, area.doorway.z + 0.1));
+  const sill = group.getObjectByName("floor-door-sill") as Mesh<
+    BufferGeometry,
+    MeshStandardMaterial
+  >;
+  assert.ok(sill.material.color.equals(aisle.material.color));
+  for (const x of [
+    area.doorway.x,
+    area.doorway.x - area.doorway.width / 2 + 0.022,
+    area.doorway.x + area.doorway.width / 2 - 0.022,
+  ])
+    assert.ok(probe(x, area.doorway.z + 0.12));
   for (let z = -2; z <= front; z += 0.25) assert.ok(probe(gap, z));
   for (const bank of area.equipment) {
     const [x, z] = bank.center;
@@ -528,12 +639,13 @@ test("二层室内铺面由门口经柜前和低压柜外侧连续铺到巡检�
   );
 });
 
-test("园区护柱避开步行入口，场坪泊位向道口开放且周转箱留在道口外", () => {
+test("园区护柱避开步行入口，单车装卸位与北侧维护周转各有空间", () => {
   const site = campusById("campus-01")!;
   const { plan, marks, labelObstacles } = createCampusGeometry(
     site,
     campusChildren(site.id),
   );
+  plan.updateMatrixWorld(true);
   const building = marks.find(({ child }) => child.id === "building-a")!;
   const access = new Box3().setFromObject(building.access!);
   const posts = labelObstacles.filter(
@@ -567,35 +679,61 @@ test("园区护柱避开步行入口，场坪泊位向道口开放且周转箱�
   const { access: driveway } = campusSitePlan(site.id)!.zones.find(
     ({ id }) => id === yard.child.id,
   )!;
-  const curbX = driveway.center[0] - driveway.width / 2;
+  const curbX = driveway.center[0] + driveway.width / 2;
   const rim = yard.border.geometry.getAttribute("position");
   const border = Array.from({ length: rim.count }, (_, i) =>
     yard.border.localToWorld(new Vector3().fromBufferAttribute(rim, i)),
   );
-  assert.ok(Math.abs(Math.min(...border.map(({ x }) => x)) - curbX) < 1e-6);
+  assert.ok(Math.abs(Math.max(...border.map(({ x }) => x)) - curbX) < 1e-6);
   assert.ok(
     border.every((point, i) => {
       const next = border[(i + 1) % border.length];
       return (
-        Math.abs(point.x - footprint.min.x) >= 1e-6 ||
-        Math.abs(next.x - footprint.min.x) >= 1e-6 ||
+        Math.abs(point.x - footprint.max.x) >= 1e-6 ||
+        Math.abs(next.x - footprint.max.x) >= 1e-6 ||
         (point.z - driveway.center[1]) * (next.z - driveway.center[1]) > 0
       );
     }),
   );
-  const stop = new Box3().setFromObject(
-    plan.getObjectByName("campus-yard-bay-stop")!,
-  );
+  const { loading, equipmentAccess } = campusSitePlan(site.id)!;
+  const yellow: Mesh[] = [];
+  yard.pick.parent!.traverse((object) => {
+    if (
+      object instanceof Mesh &&
+      object.material instanceof MeshStandardMaterial &&
+      object.material.color.getHexString() === "bda56c"
+    )
+      yellow.push(object);
+  });
+  assert.ok(yellow.length > 2);
+  for (const mark of yellow) {
+    assert.equal(mark.name, "campus-door-approach-mark");
+    assert.ok(
+      Math.abs(
+        mark.getWorldPosition(new Vector3()).z - equipmentAccess!.point[2],
+      ) < 1e-6,
+    );
+  }
   const lines = plan.getObjectsByProperty("name", "campus-yard-bay-line");
-  assert.equal(lines.length, 3);
-  assert.ok(driveway.center[0] < footprint.min.x);
+  assert.equal(lines.length, 2);
+  assert.ok(driveway.center[0] > footprint.max.x);
   for (const line of lines) {
     const bounds = new Box3().setFromObject(line);
-    assert.ok(bounds.min.x > footprint.min.x);
-    assert.ok(Math.abs(bounds.max.x - stop.min.x) < 1e-6);
-    assert.ok(bounds.min.z > driveway.center[1] - driveway.depth / 2);
-    assert.ok(bounds.max.z < driveway.center[1] + driveway.depth / 2);
+    assert.ok(bounds.max.x < footprint.max.x);
+    assert.ok(
+      Math.abs(bounds.min.x - (loading.bay.center[0] - loading.bay.width / 2)) <
+        1e-6,
+    );
   }
+  const van = plan.getObjectByName("campus-sample-delivery-van")!;
+  assert.equal(van.parent, yard.pick.parent);
+  const vanBody = new Box3().setFromObject(
+    van.getObjectByName("campus-delivery-van-body")!,
+  );
+  assert.ok(
+    vanBody.min.x >= loading.unloading.center[0] + loading.unloading.width / 2,
+  );
+  assert.ok(vanBody.max.x <= loading.bay.center[0] + loading.bay.width / 2);
   const crates = plan.getObjectsByProperty("name", "campus-yard-transit-crate");
   assert.equal(crates.length, 2);
   for (const crate of crates) {
@@ -605,7 +743,346 @@ test("园区护柱避开步行入口，场坪泊位向道口开放且周转箱�
       bounds.min.x >= footprint.min.x && bounds.max.x <= footprint.max.x,
     );
     assert.ok(bounds.min.z >= footprint.min.z);
-    assert.ok(bounds.max.z < driveway.center[1] - driveway.depth / 2);
+    assert.ok(
+      bounds.max.z <
+        loading.maintenance.center[1] + loading.maintenance.depth / 2,
+    );
+  }
+});
+
+test("园区、A 栋半剖和首层共用收货区，引导标线在区内结束", () => {
+  const access = campusEquipmentAccess("building-a")!;
+  const { gate, distribution, staging } = access;
+  const [gateX, , entryZ] = gate.point;
+  const [stageX, stageZ] = staging.center;
+  const near = stageZ + staging.depth / 2;
+  const far = stageZ - staging.depth / 2;
+  const stageRight = stageX + staging.width / 2;
+  assert.ok(stageRight < distribution.x);
+  assert.ok(
+    distribution.width > Math.hypot(access.load.width, access.load.depth),
+  );
+  for (const id of ["campus-01", "building-a", "floor-a-01"]) {
+    const { plan } = createCampusGeometry(campusById(id)!, campusChildren(id));
+    plan.updateMatrixWorld(true);
+    const expected = (point: typeof gate.point) =>
+      id === "campus-01" ? campusPosition(access.floorId, point)! : point;
+    const portal = plan.getObjectByName("equipment-entrance")!;
+    const [x, , z] = expected(gate.point);
+    const actual = portal.getWorldPosition(new Vector3());
+    assert.ok(Math.abs(actual.x - x) < 1e-8 && Math.abs(actual.z - z) < 1e-8);
+    assert.ok(portal.getObjectByName("equipment-entrance-sign"));
+    assert.equal(plan.getObjectByName("room-freight-frame"), undefined);
+    const route = plan.getObjectByName("floor-equipment-passage")!;
+    const paintedEntry = route.getObjectByName("floor-equipment-entry") as Mesh<
+      BufferGeometry,
+      MeshStandardMaterial
+    >;
+    const crossingNear = stageZ + distribution.crossingWidth / 2;
+    const crossingBack = stageZ - distribution.crossingWidth / 2;
+    const samples = [
+      [gateX + 0.3, entryZ - 0.2],
+      [gateX, crossingNear + 0.01],
+      [gateX, crossingNear - 0.01],
+      [distribution.x, crossingBack + 0.01],
+      [distribution.x, crossingBack - 0.01],
+      [stageX, stageZ],
+      [distribution.x, stageZ],
+    ];
+    if (id !== "campus-01")
+      samples.push(
+        [distribution.x, 0.32],
+        [distribution.x, distribution.endZ + 0.07],
+      );
+    for (const [px, pz] of samples) {
+      const ray = new Raycaster(
+        new Vector3(...expected([px, 1, pz])),
+        new Vector3(0, -1, 0),
+      );
+      const hit = ray.intersectObject(route)[0];
+      assert.ok(hit);
+      const surface = hit.object as typeof paintedEntry;
+      assert.ok(
+        surface.material.color.equals(paintedEntry.material.color),
+        surface.name,
+      );
+    }
+    for (const side of [-1, 1]) {
+      const z =
+        stageZ + (side * (distribution.crossingWidth + staging.depth)) / 4;
+      const ray = new Raycaster(
+        new Vector3(...expected([stageX, 1, z])),
+        new Vector3(0, -1, 0),
+      );
+      const hit = ray.intersectObject(route)[0];
+      assert.ok(hit && hit.object.name === "floor-receiving-staging");
+    }
+    const centerMarks = plan.getObjectsByProperty(
+      "name",
+      "floor-equipment-route-mark",
+    );
+    assert.ok(centerMarks.length > 0);
+    assert.ok(centerMarks.some((mark) => mark.position.z < near));
+    assert.ok(
+      centerMarks.every(
+        (mark) => mark.position.z > far && mark.position.x === gateX,
+      ),
+    );
+  }
+});
+
+test("备用电源箱顺服务路布置，南端道口接检修面，地下线默认隐藏", () => {
+  const campus = campusById("campus-01")!;
+  const { backup, zones, serviceRoad } = campusSitePlan(campus.id)!;
+  const { plan, marks, powerRoute } = createCampusGeometry(
+    campus,
+    campusChildren(campus.id),
+  );
+  plan.updateMatrixWorld(true);
+  const mark = marks.find(({ child }) => child.id === "outdoor-backup")!;
+  const apron = zones.find(({ id }) => id === mark.child.id)!.access;
+  const pad = new Box3().setFromObject(mark.pick);
+  const plinth = new Box3().setFromObject(
+    plan.getObjectByName("backup-power-plinth")!,
+  );
+  const [boxX, boxZ] = backup.boxCenter;
+  assert.ok(Math.abs((plinth.min.x + plinth.max.x) / 2 - boxX) < 1e-6);
+  assert.ok(Math.abs((plinth.min.z + plinth.max.z) / 2 - boxZ) < 1e-6);
+  assert.ok(plinth.max.z - plinth.min.z > plinth.max.x - plinth.min.x);
+  assert.ok(plinth.max.x < pad.max.x && plinth.min.z > pad.min.z);
+  assert.ok(plinth.max.z < apron.center[1] - apron.depth / 2);
+  assert.ok(apron.center[1] + apron.depth / 2 < pad.max.z);
+  assert.ok(Math.abs(plinth.min.x - pad.min.x - backup.serviceWidth) < 1e-6);
+  assert.ok(backup.serviceWidth > 4);
+  const [west, east] = [
+    serviceRoad.center[0] - serviceRoad.width / 2,
+    serviceRoad.center[0] + serviceRoad.width / 2,
+  ];
+  assert.ok(backup.westWell[0] < west && backup.eastWell[0] > east);
+  assert.equal(backup.westWell[2], backup.eastWell[2]);
+  assert.equal(
+    plan.getObjectsByProperty("name", "backup-power-cable-well").length,
+    2,
+  );
+  assert.equal(powerRoute?.visible, false);
+  assert.ok(
+    powerRoute?.geometry.getAttribute("position").count ===
+      backup.conduit.length,
+  );
+  assert.ok(backup.conduit.every(([x, y]) => x < west || x > east || y < 0));
+});
+
+test("半开设备卷帘露出直行通道，完全开启的净空可容纳运输包络", () => {
+  const campus = campusById("campus-01")!;
+  const { point, gate, staging, floorId, load } = campusSitePlan(
+    campus.id,
+  )!.equipmentAccess!;
+  const { plan } = createCampusGeometry(campus, campusChildren(campus.id));
+  plan.updateMatrixWorld(true);
+  const visible = () => {
+    const surfaces: Mesh[] = [];
+    plan.traverseVisible((object) => {
+      if (object instanceof Mesh && !object.material.transparent)
+        surfaces.push(object);
+    });
+    return surfaces;
+  };
+  const [x, , z] = point;
+  const [receivingX] = campusPosition(floorId, [
+    gate.point[0],
+    0,
+    staging.center[1],
+  ])!;
+  const portal = plan.getObjectByName("equipment-entrance")!;
+  const threshold = portal.getWorldPosition(new Vector3()).y;
+  const shutter = portal.getObjectByName("equipment-entrance-shutter")!;
+  const approach = (height: number, offset: number) =>
+    new Raycaster(
+      new Vector3(x + 1, threshold + height, z + offset),
+      new Vector3(-1, 0, 0),
+      0,
+      x + 1 - receivingX,
+    );
+  assert.ok(
+    Math.abs(
+      new Box3().setFromObject(shutter).min.y -
+        threshold -
+        gate.displayClearance,
+    ) < 1e-6,
+  );
+  assert.equal(
+    approach(2.32, 0.12).intersectObjects(visible(), false)[0].object.parent,
+    shutter,
+  );
+  assert.deepEqual(approach(1.0, 0.12).intersectObjects(visible(), false), []);
+
+  shutter.visible = false;
+  const surfaces = visible();
+  for (const offset of [-load.width / 2, 0.12, load.width / 2]) {
+    for (const height of [0.11, load.height / 2, load.height]) {
+      assert.deepEqual(
+        approach(height, offset).intersectObjects(surfaces, false),
+        [],
+      );
+    }
+  }
+  for (const side of [-1, 1]) {
+    const ray = new Raycaster(
+      new Vector3(x - 1.35, threshold + 0.31, z),
+      new Vector3(0, 0, side),
+    );
+    const hits = ray.intersectObjects(surfaces, false);
+    assert.equal(hits[0].object.name, "equipment-entrance-reveal");
+    assert.equal(
+      hits.filter(({ distance }) => Math.abs(distance - gate.width / 2) < 0.001)
+        .length,
+      1,
+    );
+  }
+});
+
+test("设备门正对的搬运带由服务路经场坪齐平接至门槛", () => {
+  const campus = campusById("campus-01")!;
+  const layout = campusSitePlan(campus.id)!;
+  const {
+    point: [x, , z],
+    apron,
+  } = layout.equipmentAccess!;
+  const { plan } = createCampusGeometry(campus, campusChildren(campus.id));
+  plan.updateMatrixWorld(true);
+  const surfaces: Mesh[] = [];
+  plan.traverseVisible((object) => {
+    if (object instanceof Mesh && !object.material.transparent)
+      surfaces.push(object);
+  });
+  const roadEdge = layout.serviceRoad.center[0] - layout.serviceRoad.width / 2;
+  const floorAt = (px: number, pz: number) =>
+    new Raycaster(
+      new Vector3(px, 0.3, pz),
+      new Vector3(0, -1, 0),
+    ).intersectObjects(surfaces, false)[0].point.y;
+  const seam = apron.center[0] + apron.width / 2;
+  const threshold = plan
+    .getObjectByName("equipment-entrance")!
+    .getWorldPosition(new Vector3()).y;
+  const curbs = plan
+    .getObjectsByProperty("name", "campus-service-curb")
+    .map((curb) => new Box3().setFromObject(curb))
+    .filter((curb) => curb.max.x <= roadEdge);
+  const clearFrom = z - apron.depth / 2;
+  const clearTo = z + apron.depth / 2 + 1.2;
+  assert.ok(
+    curbs.length > 0 &&
+      curbs.every((curb) => curb.max.z < clearFrom || curb.min.z > clearTo),
+  );
+  const pavedShoulder = z + apron.depth / 2 + 1;
+  assert.ok(Math.abs(floorAt(roadEdge - 0.003, pavedShoulder)) < 0.0002);
+  assert.ok(Math.abs(floorAt(roadEdge + 0.003, pavedShoulder)) < 0.0002);
+  for (const offset of [-1, 0.12, 1]) {
+    const pz = z + offset;
+    assert.ok(Math.abs(floorAt(roadEdge - 0.003, pz)) < 0.0002);
+    assert.ok(Math.abs(floorAt(roadEdge + 0.003, pz)) < 0.0002);
+    assert.ok(
+      Math.abs(floorAt(seam - 0.003, pz) - floorAt(seam + 0.003, pz)) < 0.0002,
+    );
+    for (const px of [x - 0.01, x + 0.01]) {
+      assert.ok(Math.abs(floorAt(px, pz) - threshold) < 0.0002);
+    }
+    for (let px = x + 0.03; px < roadEdge; px += 0.2) {
+      assert.ok(
+        floorAt(px, pz) >= -0.001 && floorAt(px, pz) <= threshold + 0.004,
+      );
+    }
+  }
+});
+
+test("样板机柜从共用收货区转进公共通道，通过现有机房后门", () => {
+  const access = campusEquipmentAccess("building-a")!;
+  const floor = campusById(access.floorId)!;
+  const { areas, corridor } = campusFloorPlan(floor.id)!;
+  const { plan, marks } = createCampusGeometry(floor, campusChildren(floor.id));
+  const room = marks.find(({ child }) => child.id === access.roomId)!;
+  const group = room.pick.parent!;
+  const roomArea = areas.find(({ id }) => id === access.roomId)!;
+  const pivot = group.getObjectByName("entrance-leaf-pivot")!;
+  pivot.rotation.y = -Math.PI / 2;
+  plan.getObjectByName("equipment-entrance-shutter")!.visible = false;
+  plan.updateMatrixWorld(true);
+  const doorLeaf = new Box3().setFromObject(pivot);
+  const rightJamb = new Box3().setFromObject(
+    group.getObjectByName("entrance-jamb-1")!,
+  );
+  const head = new Box3().setFromObject(
+    group.getObjectByName("entrance-head")!,
+  );
+  const deck = new Box3().setFromObject(room.pick).max.y;
+  const { width, depth, height } = access.load;
+  assert.ok(
+    Math.abs(pivot.getWorldPosition(new Vector3()).z - roomArea.access.toZ) <
+      0.2,
+  );
+  assert.ok(rightJamb.min.x - doorLeaf.max.x > width);
+  assert.ok(head.min.y - deck > height);
+
+  const bounds: { name: string; box: Box3 }[] = [];
+  plan.traverseVisible((object) => {
+    if (!(object instanceof Mesh) || object.material.transparent) return;
+    const box = new Box3().setFromObject(object);
+    if (box.max.y > deck + 0.009 && box.min.y < deck + height)
+      bounds.push({ name: object.name, box });
+  });
+  // 逐段核对搬运包络，转角使用同一矩形原地试转。
+  const free = (x: number, z: number, angle: number) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const u = width / 2;
+    const v = depth / 2;
+    for (const { name, box } of bounds) {
+      const bx = (box.max.x + box.min.x) / 2 - x;
+      const bz = (box.max.z + box.min.z) / 2 - z;
+      const bw = (box.max.x - box.min.x) / 2;
+      const bd = (box.max.z - box.min.z) / 2;
+      const ac = Math.abs(c);
+      const as = Math.abs(s);
+      if (
+        Math.abs(bx) <= bw + u * ac + v * as &&
+        Math.abs(bz) <= bd + u * as + v * ac &&
+        Math.abs(bx * c + bz * s) <= u + bw * ac + bd * as &&
+        Math.abs(-bx * s + bz * c) <= v + bw * as + bd * ac
+      )
+        assert.fail(
+          `搬运包络在 ${x.toFixed(2)}, ${z.toFixed(2)} 与 ${name || "墙体"} 相交`,
+        );
+    }
+  };
+  const [gateX, , entryZ] = access.gate.point;
+  const [, stagingZ] = access.staging.center;
+  const doorX = (rightJamb.min.x + doorLeaf.max.x) / 2;
+  const rearZ = corridor.center[1];
+  const turn = Math.PI / 2;
+  const points = [
+    [gateX, entryZ + 0.55, 0],
+    [gateX, stagingZ, 0],
+    [gateX, stagingZ, turn],
+    [access.distribution.x, stagingZ, turn],
+    [access.distribution.x, stagingZ, 0],
+    [access.distribution.x, rearZ, 0],
+    [access.distribution.x, rearZ, turn],
+    [doorX, rearZ, turn],
+    [doorX, rearZ, 0],
+    [doorX, roomArea.access.toZ + depth / 2 + 0.14, 0],
+  ] as const;
+  for (let i = 1; i < points.length; i++) {
+    const [x, z, angle] = points[i - 1];
+    const [endX, endZ, endAngle] = points[i];
+    for (let step = 0; step <= 100; step++) {
+      const ratio = step / 100;
+      free(
+        x + (endX - x) * ratio,
+        z + (endZ - z) * ratio,
+        angle + (endAngle - angle) * ratio,
+      );
+    }
   }
 });
 
