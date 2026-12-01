@@ -10,21 +10,6 @@ export default defineConfig({
     delivery.plugin,
     react(),
     {
-      name: "mirage-campus-module-url",
-      load(id) {
-        const entry = "src/components/CampusWorkspace.tsx";
-        if (!id.endsWith(`/${entry}?module-url`)) return;
-        if (this.environment.mode === "dev")
-          return `export default ${JSON.stringify(this.environment.config.base + entry)}`;
-        const ref = this.emitFile({
-          type: "chunk",
-          id: id.slice(0, -"?module-url".length),
-          preserveSignature: "strict",
-        });
-        return `export default import.meta.ROLLUP_FILE_URL_${ref}`;
-      },
-    },
-    {
       name: "mirage-asset-licenses",
       generateBundle(_, bundle) {
         const read = (path: string) =>

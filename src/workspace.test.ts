@@ -9,7 +9,7 @@ import type { ReviewState } from "./review-model.ts";
 import { presentationKey } from "./domain.ts";
 import { tourSteps } from "./tour.ts";
 
-test("工作区默认播放数据，留在机房等待主动巡游", () => {
+test("共享模拟时钟默认播放，机房巡游等待主动开始", () => {
   const main = createWorkspace();
   assert.equal(main.scene.time, 60);
   assert.equal(main.scene.playing, true);

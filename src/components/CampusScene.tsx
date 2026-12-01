@@ -605,14 +605,13 @@ export function CampusScene({
       const bounds = target
         ? new THREE.Box3().setFromObject(target)
         : planBounds;
-      const direction = new THREE.Vector3(
-        0.72,
-        outdoor && view === "overview" ? 0.56 : 0.74,
-        0.97,
-      );
+      const direction = new THREE.Vector3(0.72, 0.74, 0.97);
       if (view === "top") {
         if (scope.kind === "building") direction.set(0.06, 0.25, 1);
         else direction.set(0, 1, 0.08);
+      } else if (outdoor && view === "overview") {
+        // 从主路看向雨棚入口，略露设备门一侧的长立面。
+        direction.set(0.22, 0.386, 1);
       } else if (typeof view === "object" && view.id === "outdoor-heat") {
         // 从冷凝器百叶侧看过去，斜角同时露出靠墙管口。
         direction.set(-1, 0.42, 0.82);
@@ -630,7 +629,7 @@ export function CampusScene({
       const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
       const up = new THREE.Vector3().crossVectors(direction, right);
       const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const horizontalFit = !outdoor && view === "overview" ? 0.92 : 0.84;
+      const horizontalFit = view === "overview" ? 0.92 : 0.84;
       const { min, max } = bounds;
       bounds.getCenter(controls.target);
       if (view === "overview") controls.target.addScaledVector(up, -1.35);

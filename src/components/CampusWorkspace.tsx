@@ -55,7 +55,7 @@ export function CampusWorkspace({
   const [panel, setPanel] = useState<"resources" | "details">("resources");
   const [showPowerRoute, setShowPowerRoute] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const previousScope = useRef<string | null>(null);
+  const previousScope = useRef(scopeId);
   const panelFocusFrame = useRef(0);
   const scopeFocus = useRef<{ row: HTMLButtonElement | null } | null>(null);
   const cameras = useRef(new Map<string, CampusCamera>());
@@ -75,7 +75,7 @@ export function CampusWorkspace({
   const children = scope ? campusChildren(scope.id) : [];
   const choices = scope?.kind === "campus" ? [scope, ...children] : children;
   const selected =
-    choices.find((node) => node.id === selection[scope!.id]) ?? children[0];
+    choices.find((node) => node.id === selection[scope!.id]) ?? choices[0];
   const target = selected ?? scope;
   const targetId = target?.id;
 

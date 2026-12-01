@@ -187,11 +187,6 @@
 .study-path > div {
   padding: 5px;
 }
-.campus-navigation-status:not(:empty) {
-  margin-inline-start: 10px;
-  color: var(--study-muted);
-  font-size: 11px;
-}
 .study-path i {
   font-style: normal;
   color: #98abba;

@@ -5142,7 +5142,11 @@ export function createCampusGeometry(
     const labelPoint = building
       ? new THREE.Vector3(w * 0.43, 0.04, d / 2 - 0.5)
       : zone?.kind === "heat"
-        ? new THREE.Vector3(w * 0.32, 0.08, -d / 2 + 0.5)
+        ? new THREE.Vector3(
+            heatService.condenser.center[0] - group.position.x,
+            1.79,
+            heatService.condenser.center[1] - group.position.z,
+          )
         : zone?.kind === "backup"
           ? new THREE.Vector3(
               sitePlan!.backup.boxCenter[0] - group.position.x,

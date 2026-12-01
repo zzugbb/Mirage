@@ -1,5 +1,5 @@
 import { type CSSProperties } from "react";
-import campusModuleUrl from "./components/CampusWorkspace.tsx?module-url";
+import { CampusWorkspace } from "./components/CampusWorkspace";
 import { campusById, campusPath, campusRoomId } from "./campus-layout";
 import { StudyReturns, type StudyReturn } from "./components/StudyReturns";
 import { clearSearchOnEscape } from "./search-keyboard";
@@ -541,31 +541,19 @@ type PanelRegisterOrigin = {
   scroll: number;
 };
 
-type CampusWorkspaceComponent =
-  typeof import("./components/CampusWorkspace").CampusWorkspace;
+// 首次进入才挂载机房工作台，返回上层时保留场景和排查状态。
+function RoomSurface({
+  visited,
+  ...props
+}: React.ComponentProps<"main"> & { visited: boolean }) {
+  return visited ? <main {...props} /> : null;
+}
 
 export function Workspace() {
   const [review, control] = useReducer(reducer, undefined, createWorkspace);
   const { scene: state, layer, tour } = review;
-  const [campusScope, setCampusScope] = useState<string | null>(null);
-  const [CampusWorkspace, setCampusWorkspace] =
-    useState<CampusWorkspaceComponent | null>(null);
-  const [campusLoad, setCampusLoad] = useState<{
-    scope: string;
-    failed: boolean;
-  } | null>(null);
-  const requestedCampus = useRef<string | null>(null);
-  const campusFailures = useRef(0);
-  const loadingCampusWorkspace = useRef(false);
-  const cancelCampusNavigation = useCallback(() => {
-    if (requestedCampus.current === null) return false;
-    requestedCampus.current = null;
-    setCampusLoad(null);
-    return true;
-  }, []);
-  useLayoutEffect(() => {
-    if (state.level !== "room") cancelCampusNavigation();
-  }, [state.level, cancelCampusNavigation]);
+  const [campusScope, setCampusScope] = useState<string | null>("campus-01");
+  const [roomVisited, setRoomVisited] = useState(false);
   const roomPathButton = useRef<HTMLButtonElement>(null);
   const focusRoomPath = useRef(false);
   useLayoutEffect(() => {
@@ -3771,41 +3759,12 @@ export function Workspace() {
   const navigateCampus = (id: string) => {
     if (id === campusRoomId) {
       focusRoomPath.current = true;
+      setRoomVisited(true);
       setCampusScope(null);
-      return;
-    }
-    if (CampusWorkspace) {
+    } else {
       takeover();
       setCampusScope(id);
-      return;
     }
-    requestedCampus.current = id;
-    setCampusLoad({ scope: id, failed: false });
-    if (loadingCampusWorkspace.current) return;
-    loadingCampusWorkspace.current = true;
-    const url = new URL(campusModuleUrl, document.baseURI);
-    // 同一文档会记住失败的模块请求，重试时使用这个构建的新请求地址。
-    if (campusFailures.current)
-      url.searchParams.set("retry", String(campusFailures.current));
-    void import(/* @vite-ignore */ url.href).then(
-      (module: typeof import("./components/CampusWorkspace")) => {
-        const scope = requestedCampus.current;
-        requestedCampus.current = null;
-        loadingCampusWorkspace.current = false;
-        setCampusWorkspace(() => module.CampusWorkspace);
-        setCampusLoad(null);
-        if (scope) {
-          takeover();
-          setCampusScope(scope);
-        }
-      },
-      () => {
-        campusFailures.current += 1;
-        loadingCampusWorkspace.current = false;
-        if (requestedCampus.current)
-          setCampusLoad({ scope: requestedCampus.current, failed: true });
-      },
-    );
   };
 
   const restoreListPanels = (showInspector: boolean, showNav = true) => {
@@ -5788,10 +5747,6 @@ export function Workspace() {
         return;
       }
       if (event.key === "Escape") {
-        if (target?.closest(".study-path") && cancelCampusNavigation()) {
-          event.preventDefault();
-          return;
-        }
         const popup =
           target?.closest<HTMLDetailsElement>("details[open]") ??
           document.querySelector<HTMLDetailsElement>(
@@ -5841,11 +5796,9 @@ export function Workspace() {
     collapseInspector,
     collapseNavigation,
     campusScope,
-    cancelCampusNavigation,
     returningToRoomList,
   ]);
   const load = (next: WorkspaceShot) => {
-    cancelCampusNavigation();
     inspectionFocus.current = null;
     setAirflowOrigin(null);
     setReturningFromAirflow(false);
@@ -7198,9 +7151,6 @@ export function Workspace() {
                   onClick={() => navigateCampus(node.id)}
                 >
                   {node.name}
-                  {campusLoad?.failed &&
-                    campusLoad.scope === node.id &&
-                    " · 重试"}
                 </button>
               </span>
             ))}
@@ -7220,8 +7170,6 @@ export function Workspace() {
                       (item === campusRoomId && roomPathReturn?.disabled)
                     }
                     onClick={() => {
-                      if (item === campusRoomId && cancelCampusNavigation())
-                        return;
                       if (item === campusRoomId && roomPathReturn) {
                         roomPathReturn.onReturn();
                         return;
@@ -7233,10 +7181,6 @@ export function Workspace() {
                   </button>
                 </span>
               ))}
-            <span className="campus-navigation-status" role="status">
-              {campusLoad &&
-                (campusLoad.failed ? "园区空间载入失败" : "正在载入园区空间…")}
-            </span>
           </div>
         </nav>
         <div className="study-clock" role="group" aria-label="模拟时钟">
@@ -7261,10 +7205,7 @@ export function Workspace() {
             ref={analysisOpener}
             className="study-clock-action"
             disabled={returningToRoomList}
-            onClick={() => {
-              cancelCampusNavigation();
-              analyze();
-            }}
+            onClick={() => analyze()}
             hidden={!!campusScope}
             aria-label="打开时间分析"
             aria-pressed={review.analysis}
@@ -7358,11 +7299,10 @@ export function Workspace() {
           </nav>
         </details>
       </header>
-      <main
+      <RoomSurface
+        visited={roomVisited}
         hidden={!!campusScope}
         inert={!!campusScope}
-        onClickCapture={cancelCampusNavigation}
-        onChangeCapture={cancelCampusNavigation}
         className={`study-workspace ${nav ? "has-nav" : ""} ${inspector ? "has-inspector" : ""} ${review.analysis ? "has-analysis" : ""}`}
         data-alarm-review={reviewingAlarm || undefined}
       >
@@ -12267,14 +12207,12 @@ export function Workspace() {
             {(review.analysis || environment) && roundDetails}
           </aside>
         )}
-      </main>
-      {CampusWorkspace && (
-        <CampusWorkspace
-          scopeId={campusScope}
-          readings={spatial.readings}
-          onEnter={navigateCampus}
-        />
-      )}
+      </RoomSurface>
+      <CampusWorkspace
+        scopeId={campusScope}
+        readings={spatial.readings}
+        onEnter={navigateCampus}
+      />
     </div>
   );
 }

@@ -42,7 +42,7 @@ function finish(color: string, roughness: number, metalness = 0) {
 export function buildParkedCar(color: string) {
   const car = new THREE.Group();
   car.name = "campus-parked-car";
-  const paint = finish(color, 0.29, 0.23);
+  const paint = finish(color, 0.38, 0.22);
   const trim = finish("#293237", 0.61);
   const seam = finish(
     new THREE.Color(color).multiplyScalar(0.38).getStyle(),
@@ -60,7 +60,7 @@ export function buildParkedCar(color: string) {
   const plate = finish("#85959a", 0.45);
   const glass = finish("#536e7b", 0.16, 0.11);
   glass.transparent = true;
-  glass.opacity = 0.8;
+  glass.opacity = 0.87;
   glass.vertexColors = true;
   glass.depthWrite = false;
 
@@ -115,76 +115,84 @@ export function buildParkedCar(color: string) {
     );
   }
 
-  const rear = -2.145,
-    nose = 2.15;
+  // x 在侧围上量取。车头、车尾各留一段圆角，将两侧自然接到端面。
+  const rear = -1.92,
+    nose = 1.9;
   const axles = [-1.31, 1.31];
   const halfWidth = (x: number) =>
-    0.889 -
-    0.044 * (x / nose) ** 2 -
-    0.08 * smoothstep(Math.abs(x), 1.73, nose);
+    0.888 -
+    0.022 * (x / nose) ** 2 -
+    0.017 * smoothstep(Math.abs(x), 1.57, nose);
   const shoulder = (x: number) =>
-    0.975 -
-    0.065 * smoothstep(x, 0.63, 1.7) -
-    0.12 * smoothstep(x, 1.54, nose) -
-    0.074 * smoothstep(-x, 1.57, -rear) +
-    0.026 * smoothstep(-x, 0.3, 1.13);
+    0.982 +
+    0.032 * smoothstep(-x, 0.2, 1) -
+    0.148 * smoothstep(x, 0.58, nose) -
+    0.064 * smoothstep(-x, 1.36, -rear);
   const archRadius = 0.357;
   function sill(x: number) {
     const dx = Math.min(...axles.map((axle) => Math.abs(x - axle)));
-    return dx < archRadius
-      ? 0.32 + Math.sqrt(archRadius ** 2 - dx ** 2)
-      : 0.312;
+    return dx < archRadius ? 0.31 + Math.sqrt(archRadius ** 2 - dx ** 2) : 0.31;
   }
-  // 车头两角向后收，迎风面和翼子板沿同一截面闭合。
-  const edgeX = (x: number, across: number, height: number) =>
-    x +
-    smoothstep(-x, 1.72, -rear) *
-      (0.15 * across ** 2 +
-        0.056 * (1 - height) ** 2 -
-        0.022 * Math.sin(Math.PI * height)) -
-    smoothstep(x, 1.72, nose) *
-      (0.18 * across ** 2 +
-        0.06 * (1 - height) ** 2 -
-        0.035 * Math.sin(Math.PI * height));
-  const flankWidth = (x: number, t: number) =>
-    halfWidth(x) -
-    (0.06 -
-      0.055 *
-        (1 - smoothstep(Math.abs(Math.abs(x) - 1.31), archRadius, 0.51))) *
-      (1 - t) ** 3 -
-    0.037 * t ** 6 +
-    0.008 * Math.sin(Math.PI * t);
+  // 截面上部沿四分之一椭圆翻到盖板，灯上方的高光随钣金连续转向。
+  const rollAngle = (height: number) =>
+    (Math.max(0, (height - 0.78) / 0.22) * Math.PI) / 2;
+  const inset = (height: number) => 1 - Math.cos(rollAngle(height));
+  function panelHeight(low: number, high: number, height: number) {
+    const lip = 0.073;
+    return height < 0.78
+      ? lerp(low, high - lip, height / 0.78)
+      : high - lip + lip * Math.sin(rollAngle(height));
+  }
+  const endBlend = (x: number) =>
+    smoothstep(Math.abs(x), 1.14, x > 0 ? nose : -rear);
+  const cornerAngle = (across: number) =>
+    (Math.max(0, (Math.abs(across) - 0.58) / 0.42) * Math.PI) / 2;
+  function edgeX(x: number, across: number, height: number) {
+    const reach =
+      (x > 0 ? 0.273 : 0.239) -
+      0.085 * inset(height) -
+      0.049 * (1 - height) ** 3;
+    return (
+      x + Math.sign(x) * endBlend(x) * reach * Math.cos(cornerAngle(across))
+    );
+  }
+  function acrossWidth(x: number, across: number) {
+    if (Math.abs(across) <= 0.58) return across;
+    const rounded =
+      Math.sign(across) * (0.58 + 0.42 * Math.sin(cornerAngle(across)));
+    return lerp(across, rounded, endBlend(x));
+  }
+  const flankWidth = (x: number, height: number) =>
+    halfWidth(x) - 0.055 * inset(height) - 0.047 * (1 - height) ** 3;
   function flank(x: number, t: number, side: number, lift = 0) {
     return new THREE.Vector3(
       edgeX(x, 1, t),
-      lerp(sill(x), shoulder(x), t),
+      panelHeight(sill(x), shoulder(x), t),
       side * (flankWidth(x, t) + lift),
     );
   }
   function deck(x: number, v: number) {
-    const crown = 0.048 * (1 - v ** 4);
-    const crease =
-      0.01 *
-      Math.exp(-((Math.abs(v) - 0.7) ** 2) / 0.009) *
-      smoothstep(x, 0.9, 1.2);
+    const width = acrossWidth(x, v);
     return new THREE.Vector3(
       edgeX(x, v, 1),
-      shoulder(x) + crown + crease,
-      flankWidth(x, 1) * v,
+      shoulder(x) + 0.034 * (1 - width * width),
+      flankWidth(x, 1) * width,
     );
   }
   function endFace(end: number, across: number, t: number, lift = 0) {
     const x = end > 0 ? nose : rear;
+    const angle = cornerAngle(across);
     return new THREE.Vector3(
-      edgeX(x, across, t) + end * lift,
-      lerp(sill(x), deck(x, across).y, t),
-      across * flankWidth(x, t),
+      edgeX(x, across, t) + end * lift * Math.cos(angle),
+      panelHeight(sill(x), deck(x, across).y, t),
+      acrossWidth(x, across) * flankWidth(x, t) +
+        Math.sign(across) * lift * Math.sin(angle),
     );
   }
   const shell = [];
   for (const side of [-1, 1]) {
     shell.push(
-      patch((u, v) => flank(lerp(rear, nose, u), v, side), 144, 12, side < 0),
+      patch((u, v) => flank(lerp(rear, nose, u), v, side), 144, 24, side < 0),
     );
     for (const axle of axles) {
       add(
@@ -194,7 +202,7 @@ export function buildParkedCar(color: string) {
               x = axle + archRadius * Math.cos(angle);
             return new THREE.Vector3(
               x,
-              0.32 + archRadius * Math.sin(angle),
+              0.31 + archRadius * Math.sin(angle),
               side * lerp(flankWidth(x, 0), 0.64, v),
             );
           },
@@ -207,10 +215,10 @@ export function buildParkedCar(color: string) {
     }
   }
   shell.push(
-    patch((u, v) => deck(lerp(rear, nose, u), 2 * v - 1), 144, 24, true),
+    patch((u, v) => deck(lerp(rear, nose, u), 2 * v - 1), 144, 48, true),
   );
   for (const end of [-1, 1])
-    shell.push(patch((u, v) => endFace(end, 2 * u - 1, v), 24, 12, end > 0));
+    shell.push(patch((u, v) => endFace(end, 2 * u - 1, v), 48, 24, end > 0));
   // 侧围、机盖、保险杠在共边处统一法线，转角顺着钣金圆肩过渡。
   const assembled = mergeGeometries(shell)!;
   for (const part of shell) part.dispose();
@@ -223,16 +231,16 @@ export function buildParkedCar(color: string) {
 
   // 前后柱随车顶收拢，风挡横向带弧度，腰线沿车身向车尾抬起。
   function cabin(u: number, t: number, v: number) {
-    const curved = 0.57 * t + 0.43 * t * t;
-    const back = lerp(-1.62, -0.82, curved);
-    const front = lerp(1.09, 0.28, curved);
+    const curved = 0.74 * t + 0.26 * t * t;
+    const back = lerp(-1.63, -0.76, curved);
+    const front = lerp(1.08, 0.22, curved);
     const x =
       lerp(back, front, u) +
       lerp(-0.115, 0.095, u) * (1 - v * v) * (1 - 0.58 * t);
     const waist = shoulder(x) - 0.025;
-    const roof = 1.445 + 0.047 * Math.sin(Math.PI * u) + 0.042 * (1 - v * v);
+    const roof = 1.435 + 0.035 * Math.sin(Math.PI * u) + 0.036 * (1 - v * v);
     const z = (0.821 - 0.126 * t - 0.06 * t * t - 0.022 * (2 * u - 1) ** 2) * v;
-    return new THREE.Vector3(x, lerp(waist, roof, t), z);
+    return new THREE.Vector3(x, lerp(waist, roof, t * (1.39 - 0.39 * t)), z);
   }
   // 相邻面沿共同边界拼接。窄压条、B 柱和 C 柱在两侧保留各自宽度。
   for (const side of [-1, 1]) {
@@ -367,21 +375,21 @@ export function buildParkedCar(color: string) {
     stroke(
       Array.from({ length: 17 }, (_, i) => {
         const t = i / 16,
-          x = lerp(1.04, 2.145, t),
+          x = lerp(1.04, nose, t),
           v = side * lerp(0.83, 0.47, t);
-        return deck(x, v).add(new THREE.Vector3(0, 0.005, 0));
+        return deck(x, v).add(new THREE.Vector3(0, 0.0025, 0));
       }),
-      0.006,
+      0.0035,
       seam,
     );
     stroke(
       Array.from({ length: 13 }, (_, i) => {
         const t = i / 12;
-        return deck(lerp(-1.55, -2.14, t), side * lerp(0.85, 0.58, t)).add(
-          new THREE.Vector3(0, 0.005, 0),
+        return deck(lerp(-1.55, rear, t), side * lerp(0.85, 0.58, t)).add(
+          new THREE.Vector3(0, 0.0025, 0),
         );
       }),
-      0.006,
+      0.0035,
       seam,
     );
     const stem = cabin(0.944, 0.23, side);
@@ -432,7 +440,7 @@ export function buildParkedCar(color: string) {
       };
       const wellBack = new THREE.CircleGeometry(archRadius, 32, 0, Math.PI);
       if (side < 0) wellBack.rotateY(Math.PI);
-      wellBack.translate(axle, y, side * 0.64);
+      wellBack.translate(axle, 0.31, side * 0.64);
       add(wellBack, liner);
       disc(0.216, 0.025, 0.053, liner);
       disc(0.168, 0.016, 0.072, brakeDisc);
@@ -477,18 +485,12 @@ export function buildParkedCar(color: string) {
     top: number,
     mat: THREE.Material,
     lift: number,
-    upsweep = 0,
   ) {
     add(
       patch(
         (u, v) => {
           const s = lerp(left, right, u);
-          return endFace(
-            end,
-            s,
-            lerp(bottom, top, v) + Math.abs(s) * upsweep,
-            lift,
-          );
+          return endFace(end, s, lerp(bottom, top, v), lift);
         },
         16,
         3,
@@ -498,52 +500,74 @@ export function buildParkedCar(color: string) {
     );
   }
   for (const side of [-1, 1]) {
-    const a = side > 0 ? 0.43 : -1,
-      b = side > 0 ? 1 : -0.43;
+    // 灯罩绕过前后端圆角，侧边收尖。两段共用转角的高度与厚度。
     for (const end of [-1, 1]) {
-      const xEnd = end > 0 ? nose : rear;
-      const lens = (
+      const lampBand = (
         lo: number,
         hi: number,
-        lift: number,
+        offset: number,
         mat: THREE.Material,
       ) => {
+        const inner = end > 0 ? 0.52 : 0.48;
+        const band = (v: number, t: number) => lerp(lo, hi, v) + 0.08 * t;
+        add(
+          patch(
+            (u, v) =>
+              endFace(end, side * lerp(inner, 1, u), band(v, u), offset),
+            26,
+            5,
+            end * side > 0,
+          ),
+          mat,
+        );
         add(
           patch(
             (u, v) => {
-              const x = xEnd - end * u * 0.32;
-              const thin = 1 - 0.82 * u;
-              return flank(
-                x,
-                lerp(lo, lo + (hi - lo) * thin, v) + 0.064 * u,
-                side,
-                lift,
-              );
+              const x = (end > 0 ? nose : rear) - end * 0.22 * u;
+              const height = lerp(band(v, 1), (lo + hi) / 2 + 0.13, u);
+              return flank(x, height, side, offset);
             },
-            14,
-            3,
+            12,
+            5,
             side * end > 0,
           ),
           mat,
         );
       };
       if (end > 0) {
-        lens(0.68, 0.89, 0.004, trim);
-        lens(0.789, 0.85, 0.01, reflector);
+        lampBand(0.515, 0.695, 0.004, trim);
+        lampBand(0.546, 0.644, 0.008, brakeDisc);
+        for (const centre of [0.61, 0.78]) {
+          // 透镜嵌在灯眉下，椭圆边沿顺着灯罩曲面。
+          add(
+            patch(
+              (u, v) => {
+                const a = u * Math.PI * 2;
+                const across = side * (centre + Math.cos(a) * 0.043 * v);
+                const height =
+                  0.585 +
+                  ((centre - 0.52) / 0.48) * 0.08 +
+                  Math.sin(a) * 0.044 * v;
+                return endFace(
+                  end,
+                  across,
+                  height,
+                  0.011 + 0.005 * (1 - v * v),
+                );
+              },
+              16,
+              3,
+              side < 0,
+            ),
+            reflector,
+          );
+        }
+        lampBand(0.651, 0.678, 0.011, reflector);
       } else {
-        lens(0.68, 0.905, 0.004, tail);
-        lens(0.84, 0.875, 0.01, marker);
+        lampBand(0.53, 0.73, 0.004, tail);
+        lampBand(0.673, 0.702, 0.009, marker);
       }
     }
-    fascia(1, a, b, 0.58, 0.79, trim, 0.009, 0.1);
-    fascia(1, a + 0.023, b - 0.023, 0.63, 0.755, alloy, 0.013, 0.1);
-    fascia(1, a + 0.018, b - 0.018, 0.753, 0.785, reflector, 0.017, 0.1);
-    for (const col of [0.55, 0.73, 0.86]) {
-      const v = side * col;
-      fascia(1, v - 0.04, v + 0.04, 0.65, 0.738, reflector, 0.019, 0.1);
-    }
-    fascia(-1, a, b, 0.63, 0.855, tail, 0.009, 0.05);
-    fascia(-1, a + 0.02, b - 0.02, 0.8, 0.843, marker, 0.014, 0.05);
   }
   for (const end of [-1, 1]) {
     add(
@@ -582,14 +606,47 @@ export function buildParkedCar(color: string) {
     0.006,
     seam,
   );
-  fascia(1, -0.47, 0.47, 0.57, 0.727, trim, 0.008);
-  fascia(1, -0.56, 0.56, 0.14, 0.37, trim, 0.008);
-  for (const h of [0.2, 0.28, 0.614, 0.669])
-    fascia(1, -0.43, 0.43, h, h + 0.012, liner, 0.013);
+  // 中网和下进气口在保险杠上压出圆角，格条与外框采用相同的收口。
+  function grille(
+    bottom: number,
+    top: number,
+    lowerWidth: number,
+    upperWidth: number,
+    rows: number,
+  ) {
+    const surface = (u: number, v: number, offset: number) => {
+      const along = 2 * u - 1;
+      const round = smoothstep(Math.abs(along), 0.84, 1) * 0.18;
+      return endFace(
+        1,
+        along * lerp(lowerWidth, upperWidth, v),
+        lerp(bottom, top, lerp(round, 1 - round, v)),
+        offset,
+      );
+    };
+    add(
+      patch((u, v) => surface(u, v, 0.007), 32, 6, true),
+      trim,
+    );
+    for (let i = 1; i <= rows; i++) {
+      const v = i / (rows + 1);
+      add(
+        patch(
+          (u, t) => surface(lerp(0.035, 0.965, u), v + t * 0.056, 0.011),
+          24,
+          1,
+          true,
+        ),
+        brakeDisc,
+      );
+    }
+  }
+  grille(0.488, 0.648, 0.39, 0.5, 2);
+  grille(0.121, 0.339, 0.61, 0.54, 3);
   for (const end of [-1, 1]) {
-    fascia(end, -0.235, 0.235, 0.36, 0.54, trim, 0.014);
-    fascia(end, -0.211, 0.211, 0.38, 0.52, plate, 0.021);
-    fascia(end, -0.15, 0.15, 0.435, 0.455, trim, 0.026);
+    fascia(end, -0.235, 0.235, 0.335, 0.501, trim, 0.014);
+    fascia(end, -0.224, 0.224, 0.35, 0.487, plate, 0.018);
+    fascia(end, -0.134, 0.134, 0.411, 0.425, trim, 0.021);
   }
   for (const [mat, shapes] of batches) {
     const geometry = mergeGeometries(shapes)!;

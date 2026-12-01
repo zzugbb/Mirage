@@ -24,6 +24,7 @@ import {
   supportClimate,
 } from "./campus-layout.ts";
 import { createCampusGeometry } from "./scene/campus-geometry.ts";
+import { buildParkedCar } from "./scene/campus-car.ts";
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
 import { entranceOpening } from "./entrance.ts";
 import { refrigerantLines } from "./cooling-rejection.ts";
@@ -45,6 +46,28 @@ test("园区初始场景直接显示双色制冷剂管与流向箭头", () => {
       visible.filter((name) => name === `refrigerant-direction-${id}`).length,
       2,
     );
+  }
+});
+
+test("车头盖板从中线向两侧灯眉连续降低", () => {
+  const car = buildParkedCar("#9eaebb");
+  const body = car.children.find(
+    (part) => part instanceof Mesh && part.material.color.getHex() === 0x9eaebb,
+  );
+  assert.ok(body instanceof Mesh);
+  const ray = new Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  for (const x of [1.72, 1.85, 1.98]) {
+    for (const side of [-1, 1]) {
+      let previous: number = Infinity;
+      for (let i = 0; i <= 30; i++) {
+        ray.ray.origin.set(x, 2, side * i * 0.025);
+        const height: number | undefined = ray.intersectObject(body, false)[0]
+          ?.point.y;
+        assert.ok(height !== undefined && height <= previous + 0.0002);
+        previous = height;
+      }
+    }
   }
 });
 
