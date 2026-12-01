@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import {
   campusBuildingEntrance,
+  heatService,
+  campusParking,
+  campusById,
+  supportClimate,
+  type SupportClimate,
   campusEquipmentAccess,
   loadingVehiclePose,
   campusChildren,
@@ -18,6 +23,7 @@ import {
   refrigerantLines,
 } from "../cooling-rejection.ts";
 import { refrigerantPipe } from "./refrigerant-pipe.ts";
+import { buildParkedCar } from "./campus-car.ts";
 import { buildCampusVan } from "./campus-van.ts";
 import { floorGrilleRows, floorGrilleSettings } from "../floor-grilles.ts";
 import { entranceFixture, entranceOpening } from "../entrance.ts";
@@ -322,6 +328,219 @@ function facadeElevations(
   }
 }
 
+/** 房间内外的风口沿同一轴线，西墙两处百叶分别接房间送、排风。 */
+function serviceGrille(
+  parent: THREE.Group,
+  x: number,
+  y: number,
+  z: number,
+  side: number,
+  width: number,
+) {
+  const face = new THREE.Group();
+  face.position.set(x, y, z);
+  if (side < 0) face.rotation.y = Math.PI;
+  parent.add(face);
+  const frame = box(face, [width, 0.26, 0.08], [0, 0, 0.038], "#747f7f");
+  frame.name = "support-vent-terminal";
+  box(face, [width - 0.055, 0.211, 0.02], [0, 0, 0.086], "#3f4c50");
+  for (let i = -2; i <= 2; i++) {
+    const blade = box(
+      face,
+      [width - 0.07, 0.018, 0.045],
+      [0, i * 0.041, 0.101],
+      "#a4afab",
+    );
+    blade.rotation.x = -0.35;
+  }
+  return face;
+}
+
+// 室外机通过屋面的管线罩接入各自房间。屋面边带在半剖视图仍有承托。
+function supportRoofUnits(group: THREE.Group, roof: number, back: number) {
+  for (const climate of supportClimate) {
+    const room = campusById(climate.roomId)!;
+    const x = room.origin[0] + climate.indoorX;
+    const z = back + 1.19;
+    const width = climate.width + 0.08,
+      depth = 0.65,
+      height = climate.height + 0.56;
+    for (const dx of [-width * 0.32, width * 0.32])
+      box(
+        group,
+        [0.13, 0.145, depth + 0.24],
+        [x + dx, roof + 0.0725, z],
+        "#747c78",
+      );
+    const frame = box(
+      group,
+      [width, height, depth],
+      [x, roof + 0.145 + height / 2, z],
+      "#a9b3ad",
+    );
+    frame.name = climate.roomId + "-outdoor-ac";
+    const fanZ = z + depth / 2 + 0.014;
+    const radius = Math.min(height * 0.39, width * 0.32);
+    const grille = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, 0.033, 32),
+      new THREE.MeshStandardMaterial({ color: "#404f53", roughness: 0.89 }),
+    );
+    grille.rotation.x = Math.PI / 2;
+    grille.position.set(x - width * 0.14, frame.position.y, fanZ);
+    group.add(grille);
+    const wire = new THREE.MeshStandardMaterial({
+      color: "#909c9a",
+      metalness: 0.24,
+      roughness: 0.63,
+    });
+    for (const scale of [0.28, 0.54, 0.78, 1]) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * scale, 0.01, 5, 32),
+        wire,
+      );
+      ring.position.copy(grille.position);
+      ring.position.z += 0.024;
+      group.add(ring);
+    }
+    for (const angle of [0, Math.PI / 3, -Math.PI / 3]) {
+      const bar = box(
+        group,
+        [radius * 1.99, 0.014, 0.016],
+        [grille.position.x, frame.position.y, fanZ + 0.045],
+        "#949e9a",
+      );
+      bar.rotation.z = angle;
+    }
+    const pipeX = x + width / 2 + 0.12;
+    box(
+      group,
+      [0.24, 0.18, 0.17],
+      [x + width / 2 + 0.055, roof + 0.32, z],
+      "#949b92",
+    );
+    box(group, [0.13, 0.32, 0.17], [pipeX, roof + 0.16, z], "#979d96");
+    const riserZ = back + 0.26;
+    box(
+      group,
+      [0.19, 0.14, z - riserZ],
+      [pipeX, roof + 0.1, (z + riserZ) / 2],
+      "#939e98",
+    );
+    box(group, [0.29, 0.13, 0.31], [pipeX, roof + 0.065, riserZ], "#65716e");
+  }
+}
+
+function supportFacadeVents(group: THREE.Group, back: number) {
+  for (const climate of supportClimate) {
+    const room = campusById(climate.roomId)!;
+    const level = campusById(room.parent!)!.origin[1];
+    for (const { x, kind } of climate.vents)
+      serviceGrille(
+        group,
+        room.origin[0] + x,
+        level + 2.51,
+        back - 0.025,
+        -1,
+        0.65,
+      ).name = climate.roomId + "-outside-" + kind;
+  }
+}
+
+function supportIndoorServices(
+  group: THREE.Group,
+  room: CampusNode,
+  climate: SupportClimate,
+  buildingBack: number,
+) {
+  const z = -room.size[2] / 2;
+  const wallFace = z + 0.095;
+  const y = 2.27;
+  const { indoorX: x, width, height } = climate;
+  const depth = height * 0.5 + 0.12;
+  const shell = box(
+    group,
+    [width, height, depth],
+    [x, y, wallFace + depth / 2],
+    "#c1c7bc",
+  );
+  shell.name = climate.roomId + "-indoor-ac";
+  const face = wallFace + depth;
+  box(
+    group,
+    [width - 0.12, 0.062, 0.025],
+    [x, y - height / 2 + 0.062, face + 0.003],
+    "#415459",
+  );
+  box(
+    group,
+    [width - 0.15, 0.018, 0.043],
+    [x, y - height / 2 + 0.05, face + 0.021],
+    "#a4b1ab",
+  );
+  box(
+    group,
+    [0.09, 0.035, 0.015],
+    [x + width * 0.32, y + 0.035, face + 0.008],
+    "#53676b",
+  );
+  // 穿墙后并入走廊上部的管线罩。排水从房间边墙引下，与屋面制冷管分路。
+  const drainX = x - width / 2 - 0.115;
+  box(
+    group,
+    [0.19, 0.057, 0.06],
+    [drainX + 0.07, y - height / 2 + 0.03, wallFace + 0.088],
+    "#a9b2ab",
+  );
+  box(
+    group,
+    [0.052, y - height / 2 + 0.03, 0.06],
+    [drainX, (y - height / 2 + 0.03) / 2, wallFace + 0.088],
+    "#a9b2ab",
+  );
+  box(group, [0.15, 0.16, 0.25], [x, y, z], "#899594");
+  const shaftX = x + width / 2 + 0.16;
+  const shaftZ = buildingBack + 0.26 - room.origin[2];
+  box(group, [0.22, 0.54, 0.2], [shaftX, y + 0.21, z - 0.13], "#899594");
+  box(
+    group,
+    [0.22, 0.18, z - shaftZ],
+    [shaftX, y + 0.44, (z + shaftZ) / 2],
+    "#899594",
+  );
+  box(
+    group,
+    [shaftX - x, 0.18, 0.22],
+    [(x + shaftX) / 2, y, z - 0.13],
+    "#899594",
+  );
+  for (const { x: ventX, kind } of climate.vents) {
+    const outsideZ = buildingBack - room.origin[2];
+    box(
+      group,
+      [0.47, 0.19, z - outsideZ],
+      [ventX, 2.51, (z + outsideZ) / 2],
+      "#8c999b",
+    ).name = "support-vent-duct";
+    const fan = box(
+      group,
+      [0.54, 0.3, 0.64],
+      [ventX, 2.51, z - 0.57],
+      "#77898a",
+    );
+    fan.name = climate.roomId + "-inline-" + kind;
+    for (const end of [-1, 1])
+      box(
+        group,
+        [0.56, 0.31, 0.032],
+        [ventX, 2.51, z - 0.57 + end * 0.3],
+        "#939d9b",
+      );
+    serviceGrille(group, ventX, 2.51, wallFace, 1, 0.65).name =
+      climate.roomId + "-inside-" + kind;
+  }
+  return shell;
+}
+
 function facade(
   target: THREE.Group,
   width: number,
@@ -419,6 +638,8 @@ function facade(
     "#61737d",
   );
   const roofLevel = height - 0.145;
+  supportRoofUnits(target, roofLevel, -depth / 2);
+  supportFacadeVents(target, -depth / 2);
   box(
     target,
     [width - 0.18, 0.1, depth - 0.18],
@@ -1260,9 +1481,51 @@ function siteRoads(
       1.7,
       marking,
     );
+  // 停车区南端沿路外侧走到横道，再沿 A 栋南立面的既有铺装到人员入口。
+  const crossZ = roadEnd - 0.96;
+  const walkWidth = 1.46;
+  const crossNorth = crossZ - walkWidth / 2;
+  const parking = campusById("outdoor-parking")!;
+  const parkingEnd = parking.origin[2] + parking.size[2] / 2;
+  const walkX = parking.origin[0] - parking.size[0] / 2 + walkWidth / 2;
+  const building = campusById("building-a")!;
+  const facadeEnd = building.origin[0] + building.size[2] / 2;
+  const walk = (x: number, z: number, width: number, depth: number) =>
+    siteSurface(
+      plan,
+      { center: [x, z], width, depth },
+      "#949185",
+      -0.025,
+      undefined,
+      0.075,
+    );
+  walk(
+    walkX,
+    (parkingEnd + crossNorth) / 2,
+    walkWidth,
+    crossNorth - parkingEnd,
+  );
+  walk(
+    (serviceEast + walkX + walkWidth / 2) / 2,
+    crossZ,
+    walkX + walkWidth / 2 - serviceEast,
+    walkWidth,
+  );
+  walk(
+    (facadeEnd + serviceWest) / 2,
+    crossZ + 0.28,
+    serviceWest - facadeEnd,
+    walkWidth - 0.56,
+  );
+  for (let x = serviceWest + 0.42; x < serviceEast - 0.2; x += 0.7)
+    pavementPaint(plan, [x, 0.002, crossZ], 0.27, walkWidth, marking);
   pavementPaint(
     plan,
-    [serviceRoad.center[0] - serviceRoad.width * 0.25, 0.0008, roadEnd - 0.68],
+    [
+      serviceRoad.center[0] - serviceRoad.width * 0.25,
+      0.0008,
+      crossNorth - 0.46,
+    ],
     serviceRoad.width * 0.42,
     0.13,
     marking,
@@ -1285,6 +1548,7 @@ function siteRoads(
     let start = roadEnd - serviceRoad.depth;
     for (const { center, depth } of [
       ...openings,
+      { center: [x, crossZ] as const, depth: walkWidth },
       { center: [x, roadEnd - 0.32] as const, depth: 0 },
     ]) {
       const end = center[1] - depth / 2 - 0.02;
@@ -1582,22 +1846,20 @@ function backupPowerConnection(
     color: "#424d49",
     roughness: 0.93,
   });
-  for (const point of [backup.eastWell, backup.westWell]) {
-    const cover = new THREE.Group();
-    cover.name = "backup-power-cable-well";
-    cover.position.set(...point);
-    plan.add(cover);
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.34, 0.034, 24),
-      frame,
-    );
-    const lid = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.265, 0.265, 0.023, 24),
-      iron,
-    );
-    lid.position.y = 0.013;
-    cover.add(base, lid);
-  }
+  const cover = new THREE.Group();
+  cover.name = "backup-power-cable-well";
+  cover.position.set(...backup.cableWell);
+  plan.add(cover);
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.34, 0.034, 24),
+    frame,
+  );
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.265, 0.265, 0.023, 24),
+    iron,
+  );
+  lid.position.y = 0.013;
+  cover.add(base, lid);
   const [x, y, z] = backup.inlet;
   const cabinet = box(plan, [0.198, 0.43, 0.47], [x - 0.049, y, z], "#737e7c");
   cabinet.name = "backup-power-inlet-box";
@@ -1745,11 +2007,66 @@ function outdoorEquipment(
   if (zone.kind === "heat") {
     const equipment = new THREE.Group();
     equipment.name = "room-01-outdoor-condenser";
+    const local = ([x, z]: readonly [number, number]) =>
+      [x - group.position.x, z - group.position.z] as const;
+    const { condenser, reserved, vehicleBay } = heatService;
+    const [x, z] = local(condenser.center);
+    equipment.position.set(x, 0, z);
+    for (const [bay, title] of [
+      [reserved, "预留机位"],
+      [vehicleBay, "检修装卸"],
+    ] as const) {
+      const [bx, bz] = local(bay.center);
+      const paint = new THREE.MeshStandardMaterial({
+        color: bay === reserved ? "#a7ab9a" : "#c1b48e",
+        roughness: 0.97,
+      });
+      for (const side of [-1, 1]) {
+        const edgeX = bx + (side * bay.width) / 2;
+        for (const end of [-1, 1]) {
+          const edgeZ = bz + (end * bay.depth) / 2;
+          pavementPaint(
+            group,
+            [edgeX, yardLevel + 0.002, edgeZ - end * 0.56],
+            0.085,
+            1.18,
+            paint,
+          );
+          pavementPaint(
+            group,
+            [edgeX - side * 0.5, yardLevel + 0.002, edgeZ],
+            0.98,
+            0.085,
+            paint,
+          );
+        }
+        if (bay === vehicleBay)
+          pavementPaint(
+            group,
+            [edgeX, yardLevel + 0.002, bz],
+            0.085,
+            1.45,
+            paint,
+          );
+      }
+      floorPlaque(
+        group,
+        "heat-service-mark",
+        title,
+        [bx, yardLevel + 0.006, bz + bay.depth / 2 - 0.44],
+        [1.48, 0.4],
+        "ground",
+      );
+    }
     equipment.rotation.y = Math.PI;
     group.add(equipment);
     contactShadow(equipment, shadow, 4.55, 3.65, [0.09, 0.024, 0.12]);
     labelObstacles.push(
-      outdoorPlinth(equipment, [3.9, 0.12, 2.9], [0, 0.08, 0]),
+      outdoorPlinth(
+        equipment,
+        [condenser.width, 0.12, condenser.depth],
+        [0, 0.08, 0],
+      ),
     );
     coolingHousing(equipment, labelObstacles);
   } else if (zone.kind === "backup") {
@@ -1771,6 +2088,46 @@ function outdoorEquipment(
     plinth.name = "backup-power-plinth";
     labelObstacles.push(plinth);
     backupHousing(equipment, labelObstacles);
+  } else if (zone.kind === "parking") {
+    const { bayX, firstZ, pitch, depth, vehicles } = campusParking;
+    const x = bayX - group.position.x;
+    const paint = new THREE.MeshStandardMaterial({
+      color: "#c5c5af",
+      roughness: 0.94,
+    });
+    for (const [index, color] of vehicles.entries()) {
+      const z = firstZ + pitch * index - group.position.z;
+      pavementPaint(
+        group,
+        [x, yardLevel + 0.002, z - pitch / 2],
+        depth,
+        0.085,
+        paint,
+      );
+      if (index === vehicles.length - 1)
+        pavementPaint(
+          group,
+          [x, yardLevel + 0.002, z + pitch / 2],
+          depth,
+          0.085,
+          paint,
+        );
+      box(
+        group,
+        [0.17, 0.105, 1.52],
+        [x + depth / 2 - 0.48, yardLevel + 0.053, z],
+        "#8c8f86",
+      );
+      if (!color) continue;
+      const car = buildParkedCar(color);
+      car.position.set(x - 0.12, yardLevel, z);
+      const bounds = new THREE.Box3()
+        .setFromObject(car)
+        .translate(car.position.clone().negate());
+      group.add(car);
+      contactShadow(group, shadow, 4.67, 2.23, [car.position.x, 0.024, z]);
+      labelObstacles.push({ frame: car, bounds });
+    }
   }
 }
 
@@ -2416,6 +2773,8 @@ function buildingSection(
     );
   const roof = height - 0.145;
   const roofStrip = 2.2;
+  supportRoofUnits(section, roof, -depth / 2);
+  supportFacadeVents(section, -depth / 2);
   box(
     section,
     [width - 0.16, 0.24, roofStrip],
@@ -3004,7 +3363,11 @@ function floorPlaque(
   destinations?: string,
 ) {
   const pale = name === "floor-door-plaque";
-  const background = pale ? "#d6d5c4" : "#36494d";
+  const background = pale
+    ? "#d6d5c4"
+    : name === "floor-egress-sign"
+      ? "#376b56"
+      : "#36494d";
   const ink = pale ? "#24363d" : "#eceadb";
   const rim = new THREE.MeshStandardMaterial({
     color: background,
@@ -3321,6 +3684,9 @@ function floorPowerInspectionShelf(
     "#667577",
   );
   top.name = "floor-power-inspection-shelf";
+  box(group, [1.05, 0.075, 0.15], [x, 2.05, wall + 0.075], "#69787a").name =
+    "floor-inspection-task-light";
+  box(group, [0.97, 0.014, 0.1], [x, 2.008, wall + 0.09], "#d6d5bf");
   for (const side of [-1, 1]) {
     const bracketX = x + side * (width / 2 - 0.23);
     box(group, [0.12, 0.37, 0.045], [bracketX, 0.746, wall + 0.019], "#647173");
@@ -3405,7 +3771,29 @@ function floorBench(
         [x + width * (0.08 + offset), surface + 0.247, z - depth * 0.24],
         "#778584",
       );
-    details.push(organizer);
+    const postX = x + width / 2 - 0.09;
+    const lampZ = z + depth * 0.22;
+    box(group, [0.11, 0.034, 0.16], [postX, surface + 0.017, lampZ], "#515f61");
+    box(
+      group,
+      [0.041, 0.49, 0.045],
+      [postX, surface + 0.255, lampZ],
+      "#707e7e",
+    );
+    const lamp = box(
+      group,
+      [0.56, 0.05, 0.09],
+      [postX - 0.245, surface + 0.505, lampZ],
+      "#69777a",
+    );
+    lamp.name = "floor-repair-task-light";
+    box(
+      group,
+      [0.48, 0.012, 0.075],
+      [postX - 0.245, surface + 0.477, lampZ],
+      "#d6d5bf",
+    );
+    details.push(organizer, lamp);
   }
   const legs = height - 0.087;
   for (const side of [-1, 1])
@@ -4136,6 +4524,25 @@ export function createCampusGeometry(
       floorConcreteFinish(),
       { ...floorFinish!, color: floorFinishColor },
     );
+    for (const climate of supportClimate) {
+      const room = campusById(climate.roomId)!;
+      const first = campusById(room.parent!)!;
+      if (scope.origin[1] < first.origin[1]) continue;
+      const base = scope.id === first.id ? 2.62 : 0;
+      const top = partOfBuilding
+        ? scope.size[1] - (upstairs ? 0.145 : 0)
+        : 2.88;
+      const x =
+        room.origin[0] + climate.indoorX + (climate.width + 0.08) / 2 + 0.12;
+      // 竖井贴走廊后墙布置，过道净宽在井前保留。
+      const z = -scope.size[2] / 2 + 0.26;
+      box(
+        plan,
+        [0.25, top - base, 0.23],
+        [x, (top + base) / 2, z],
+        "#8a9593",
+      ).name = "support-refrigerant-riser";
+    }
     const { center, width, depth } = floorPlan.corridor;
     const corridor = box(
       plan,
@@ -4214,6 +4621,16 @@ export function createCampusGeometry(
         [2.68, 0.63],
         "wall",
         children.map(({ name }) => name).join(" · "),
+      ),
+    );
+    labelObstacles.push(
+      floorPlaque(
+        plan,
+        "floor-egress-sign",
+        upstairs ? "← 疏散楼梯" : "← 安全出口",
+        [-10.75, 1.01, wallFace + 0.015],
+        [1.38, 0.3],
+        "wall",
       ),
     );
     if (entrance) {
@@ -4477,6 +4894,15 @@ export function createCampusGeometry(
           [doorway.x, (openingTop + wallTop) / 2, wallZ],
           interiorWallColor,
         );
+        if (area.climate)
+          labelObstacles.push(
+            supportIndoorServices(
+              group,
+              child,
+              area.climate,
+              -scope.size[2] / 2,
+            ),
+          );
         floorDoor(group, doorway, room, floorFinish!);
         labelObstacles.push(
           floorDoorLight(

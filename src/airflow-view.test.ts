@@ -23,12 +23,12 @@ import { devices, rackById, racks } from "./installation.ts";
 test("整房气流取景与所选设备解耦，设备进风同框保留格栅和前后柜面", () => {
   const route = airflowSnapshot(60, new Map(), "srv-01").routes[0];
   const other = airflowSnapshot(60, new Map(), "srv-54").routes[0];
-  for (const view of ["supply", "return", "all"] as const) {
+  for (const view of ["return", "all"] as const) {
     const scene = airflowViewPoints(route, view);
     assert.deepEqual(scene, airflowViewPoints(other, view));
     assert.ok(scene.length > 8);
   }
-  assert.ok(airflowViewPoints(route, "supply").some(([, y]) => y < 0));
+  assert.ok(airflowViewPoints(route, "all").some(([, y]) => y < 0));
   assert.deepEqual(airflowViewPoints(route, "intake"), [
     route.floorGrille.position,
     ...route.segments[1].points,
@@ -193,36 +193,4 @@ test("长直路径中部的背景障碍可剖切，取消自动剖切后恢复",
   assert.equal(group.visible, true);
   mesh.geometry.dispose();
   mesh.material.dispose();
-});
-
-test("制冷柜观察按服务源包围柜体和配置端点，设备切换与回看保留柜端位置", () => {
-  for (const [time, target] of [
-    [60, "srv-55"],
-    [40, "srv-01"],
-  ] as const) {
-    const route = airflowSnapshot(time, spatialSnapshot(time).readings, target)
-      .routes[0];
-    const source = definition.facilities.find((f) => f.id === route.sourceId)!;
-    const points = airflowViewPoints(route, "terminals");
-    assert.equal(points.length, 10);
-    for (let axis = 0; axis < 3; axis++) {
-      const corners = points.slice(0, 8).map((p) => p[axis]);
-      assert.equal(
-        Math.min(...corners),
-        source.position[axis] - source.size[axis] / 2,
-      );
-      assert.equal(
-        Math.max(...corners),
-        source.position[axis] + source.size[axis] / 2,
-      );
-    }
-    assert.deepEqual(
-      points.slice(-2),
-      [-1, 1].map((side) => [
-        source.position[0],
-        source.position[1] + (side * source.size[1]) / 2,
-        source.position[2],
-      ]),
-    );
-  }
 });

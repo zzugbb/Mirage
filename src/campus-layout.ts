@@ -99,20 +99,31 @@ export const campusNodes: readonly CampusNode[] = [
     parent: "campus-01",
     name: "室外散热区",
     kind: "outdoor",
-    origin: [-22.65, 0, 8.9],
-    size: [6.1, 0, 5.7],
+    origin: [-24.85, 0, 5.65],
+    size: [10.5, 0, 14.1],
     yaw: 0,
-    description: "A 栋西侧独立散热场坪，设 01 号机房风冷冷凝器及南侧检修步道。",
+    description:
+      "西侧为检修车辆和设备搬运留空，靠墙设一台冷凝器，北端预留第二机位。",
   },
   {
     id: "outdoor-backup",
     parent: "campus-01",
     name: "备用电源区",
     kind: "outdoor",
-    origin: [25.75, 0, -8.75],
-    size: [9.5, 0, 11],
+    origin: [10.2, 0, -8.95],
+    size: [8.4, 0, 13.1],
     yaw: 0,
-    description: "箱体沿东侧服务路布置，南端道口接侧面的检修场地。",
+    description: "维护场坪以北，箱门朝向检修场地，南端道口接东侧服务路。",
+  },
+  {
+    id: "outdoor-parking",
+    parent: "campus-01",
+    name: "停车区",
+    kind: "outdoor",
+    origin: [25.95, 0, -8.7],
+    size: [10.8, 0, 13.1],
+    yaw: 0,
+    description: "东侧服务路外侧设三个小车位，车辆从南端道口进出。",
   },
   {
     id: "outdoor-yard",
@@ -155,6 +166,33 @@ type FloorEquipment = PlanFootprint & {
 
 type FloorTray = PlanFootprint & { height: number };
 type FloorServiceAisle = { accessWidth: number; frontDepth: number };
+
+// 两间辅助房各自配对一组室内、外机。X 为房间坐标，风管通往走廊外侧的西墙。
+export const supportClimate = [
+  {
+    roomId: "support-a-01",
+    name: "检修区分体空调",
+    indoorX: -3.75,
+    width: 1.16,
+    height: 0.33,
+    vents: [
+      { kind: "supply", x: 0.35 },
+      { kind: "exhaust", x: 3.95 },
+    ],
+  },
+  {
+    roomId: "support-a-02",
+    name: "配电区独立空调",
+    indoorX: -9.25,
+    width: 1.75,
+    height: 0.58,
+    vents: [
+      { kind: "supply", x: -2.6 },
+      { kind: "exhaust", x: 4.8 },
+    ],
+  },
+] as const;
+export type SupportClimate = (typeof supportClimate)[number];
 
 const supportLayout: Partial<
   Record<
@@ -298,6 +336,7 @@ export function campusFloorPlan(id: string) {
         equipment: support?.equipment ?? roomEquipment,
         tray: support?.tray,
         serviceAisle: support?.serviceAisle,
+        climate: supportClimate.find(({ roomId }) => roomId === area.id),
       },
     ];
   });
@@ -387,6 +426,22 @@ export function campusFreightLift(buildingId: string) {
   };
 }
 
+export const heatService = {
+  condenser: { center: [-22.65, 8.9], width: 3.9, depth: 2.9 },
+  reserved: { center: [-22.65, 1.75], width: 3.9, depth: 2.9 },
+  vehicleBay: { center: [-27.4, 6], width: 3.2, depth: 5.8 },
+  entrance: { x: -26.65, width: 6.8 },
+} as const;
+
+export const campusParking = {
+  bayX: 28.25,
+  firstZ: -12.95,
+  pitch: 2.8,
+  depth: 5.1,
+  entrance: { z: -4.8, width: 4.8 },
+  vehicles: ["#a1b4ba", null, "#996e59"],
+} as const;
+
 const siteZone = {
   "outdoor-heat": {
     kind: "heat",
@@ -395,6 +450,10 @@ const siteZone = {
   "outdoor-backup": {
     kind: "backup",
     status: "供电拓扑、切换和计量待核实。",
+  },
+  "outdoor-parking": {
+    kind: "parking",
+    status: "三个小车位与装卸区分开布置。",
   },
   "outdoor-yard": {
     kind: "yard",
@@ -425,30 +484,26 @@ export function campusSitePlan(id: string) {
   const cargoPoint =
     cargo && building && toParentPosition(cargo.gate.point, building);
   const backupArea = campusById("outdoor-backup")!;
-  const boxCenter = [26.85, -10.1] as const;
+  const boxCenter = [8.55, -10.95] as const;
   const plinth = [3.4, 5.8] as const;
-  const crossingZ = -6.45;
-  const eastWell = [21.75, 0.021, crossingZ] as SpacePoint;
-  const westWell = [14.25, -0.049, crossingZ] as SpacePoint;
-  const inlet = [5.15, 0.67, crossingZ] as SpacePoint;
+  const wallEntryZ = -6.45;
+  const cableWell = [boxCenter[0], 0.021, wallEntryZ] as SpacePoint;
+  const inlet = [5.15, 0.67, wallEntryZ] as SpacePoint;
+  const trenchDepth = -0.65;
   const backup = {
     boxCenter,
     plinth,
-    entranceZ: -5.3,
+    entranceZ: -5.25,
     serviceWidth:
-      boxCenter[0] -
-      plinth[0] / 2 -
-      (backupArea.origin[0] - backupArea.size[0] / 2),
-    eastWell,
-    westWell,
+      backupArea.origin[0] +
+      backupArea.size[0] / 2 -
+      (boxCenter[0] + plinth[0] / 2),
+    cableWell,
     inlet,
     conduit: [
-      [boxCenter[0], -0.65, boxCenter[1]],
-      [23.3, -0.65, boxCenter[1]],
-      [23.3, -0.65, crossingZ],
-      [eastWell[0], -0.65, crossingZ],
-      [westWell[0], -0.65, crossingZ],
-      [inlet[0], -0.65, crossingZ],
+      [boxCenter[0], trenchDepth, boxCenter[1]],
+      [cableWell[0], trenchDepth, cableWell[2]],
+      [inlet[0], trenchDepth, inlet[2]],
       inlet,
     ] satisfies SpacePoint[],
   };
@@ -485,7 +540,7 @@ export function campusSitePlan(id: string) {
     : loading.driveway.centerZ + loading.driveway.width / 2;
   const zones = campusChildren(id).flatMap<{
     id: string;
-    kind: "heat" | "backup" | "yard";
+    kind: (typeof siteZone)[keyof typeof siteZone]["kind"];
     status: string;
     access: PlanFootprint;
   }>((area) => {
@@ -499,8 +554,8 @@ export function campusSitePlan(id: string) {
           id: area.id,
           ...item,
           access: {
-            center: [area.origin[0], (padEdge + roadEdge) / 2] as const,
-            width: 1.6,
+            center: [heatService.entrance.x, (padEdge + roadEdge) / 2] as const,
+            width: heatService.entrance.width,
             depth: roadEdge - padEdge,
           },
         },
@@ -521,10 +576,15 @@ export function campusSitePlan(id: string) {
               ? (accessNear + accessFar) / 2
               : item.kind === "backup"
                 ? backup.entranceZ
-                : area.origin[2],
+                : campusParking.entrance.z,
           ] as const,
           width: Math.abs(roadEdge - zoneEdge),
-          depth: item.kind === "yard" ? accessFar - accessNear : 3.2,
+          depth:
+            item.kind === "yard"
+              ? accessFar - accessNear
+              : item.kind === "parking"
+                ? campusParking.entrance.width
+                : 4.2,
         },
       },
     ];

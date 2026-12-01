@@ -3685,11 +3685,6 @@
   color: #d5e8ec;
 }
 
-.workspace-ui .airflow-panel-actions .airflow-inspection-return {
-  color: #d5e8ec;
-  border: 1px solid #aac9d237;
-}
-
 .rack-space-inspector {
   flex: 1;
   min-height: 0;
@@ -6751,30 +6746,17 @@
 .workspace-ui .airflow-details .airflow-endpoint-actions {
   flex-wrap: wrap;
 }
-.airflow-tray-details,
-.airflow-face-details {
+.airflow-tray-details {
   padding-bottom: 8px;
   margin-bottom: 8px;
   border-bottom: 1px solid var(--study-line);
 }
-.airflow-tray-details dt,
-.airflow-face-details dt {
+.airflow-tray-details dt {
   color: var(--study-muted);
 }
-.airflow-tray-details dd,
-.airflow-face-details dd {
+.airflow-tray-details dd {
   margin: 4px 0 8px;
   font-variant-numeric: tabular-nums;
-}
-.airflow-face-details dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-.airflow-face-details dd {
-  margin-top: 0;
-  flex-shrink: 0;
 }
 
 /* 布置图仅辅助查找位置，三维继续承担定位与结构检视。 */

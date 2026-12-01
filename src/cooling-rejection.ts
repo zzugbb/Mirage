@@ -1,4 +1,9 @@
-import { campusById, campusPosition, campusRoomId } from "./campus-layout.ts";
+import {
+  campusById,
+  campusPosition,
+  campusRoomId,
+  heatService,
+} from "./campus-layout.ts";
 import type { SpacePoint } from "./campus-layout.ts";
 import { coolingAirUnit } from "./cooling-air-unit.ts";
 
@@ -49,9 +54,9 @@ export function campusRefrigerantRun(offset: number) {
   const [, height, roomZ] = roomStub.at(-1)!;
   const building = campusById("building-a")!;
   const [wallX] = campusPosition(building.id, [0, 0, -building.size[2] / 2])!;
-  const zone = campusById(coolingRejection.zoneId)!;
-  const portX = zone.origin[0] + coolingRejection.portX;
-  const portZ = zone.origin[2] + offset;
+  const [unitX, unitZ] = heatService.condenser.center;
+  const portX = unitX + coolingRejection.portX;
+  const portZ = unitZ + offset;
   const exposedX = wallX - 0.13;
   const downX = wallX - 0.42 + offset * 0.65;
   const portHeight = coolingRejection.portHeight;

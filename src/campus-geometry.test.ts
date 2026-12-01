@@ -19,6 +19,9 @@ import {
   campusFreightLift,
   campusPosition,
   campusSitePlan,
+  heatService,
+  campusParking,
+  supportClimate,
 } from "./campus-layout.ts";
 import { createCampusGeometry } from "./scene/campus-geometry.ts";
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
@@ -42,6 +45,77 @@ test("园区初始场景直接显示双色制冷剂管与流向箭头", () => {
       visible.filter((name) => name === `refrigerant-direction-${id}`).length,
       2,
     );
+  }
+});
+
+test("两个散热机位与树冠分开，停车区和楼内空调使用各自的布置", () => {
+  const campus = campusById("campus-01")!;
+  const { plan, marks } = createCampusGeometry(
+    campus,
+    campusChildren(campus.id),
+  );
+  plan.updateMatrixWorld(true);
+  const pad = new Box3().setFromObject(
+    marks.find((m) => m.child.id === "outdoor-heat")!.pick,
+  );
+  const trees = plan.getObjectByName("campus-grove")!.children;
+  assert.equal(trees.length, 5);
+  for (const tree of trees)
+    assert.ok(new Box3().setFromObject(tree).max.z < pad.min.z);
+  const [condenser] = plan.getObjectsByProperty(
+    "name",
+    "room-01-outdoor-condenser",
+  );
+  assert.deepEqual(condenser.getWorldPosition(new Vector3()).toArray(), [
+    heatService.condenser.center[0],
+    0,
+    heatService.condenser.center[1],
+  ]);
+  assert.equal(
+    plan.getObjectsByProperty("name", "room-01-outdoor-condenser").length,
+    1,
+  );
+  const cars = plan.getObjectsByProperty("name", "campus-parked-car");
+  assert.equal(cars.length, 2);
+  const occupied = campusParking.vehicles.flatMap((color, i) =>
+    color ? [i] : [],
+  );
+  for (const [i, car] of cars.entries()) {
+    const { min, max } = new Box3().setFromObject(car);
+    const z = campusParking.firstZ + occupied[i] * campusParking.pitch;
+    assert.ok(
+      min.z > z - campusParking.pitch / 2 &&
+        max.z < z + campusParking.pitch / 2,
+    );
+    assert.ok(
+      min.x > campusParking.bayX - campusParking.depth / 2 &&
+        max.x < campusParking.bayX + campusParking.depth / 2,
+    );
+  }
+  for (const climate of supportClimate) {
+    const room = campusById(climate.roomId)!,
+      floor = campusById(room.parent!)!;
+    const floorScene = createCampusGeometry(
+      floor,
+      campusChildren(floor.id),
+    ).plan;
+    const indoor = floorScene.getObjectByName(room.id + "-indoor-ac")!,
+      outdoor = plan.getObjectByName(room.id + "-outdoor-ac")!;
+    const x = indoor.getWorldPosition(new Vector3()).x;
+    assert.equal(x, outdoor.position.x);
+    for (const duct of floorScene.getObjectsByProperty(
+      "name",
+      "support-vent-duct",
+    )) {
+      const box = new Box3().setFromObject(duct);
+      assert.ok(box.min.y > campusEquipmentAccess("building-a")!.load.height);
+      assert.ok(box.max.z <= room.origin[2] - room.size[2] / 2 + 0.001);
+    }
+    assert.equal(
+      floorScene.getObjectsByProperty("name", "support-vent-duct").length,
+      2,
+    );
+    assert.ok(floorScene.getObjectByName("floor-egress-sign"));
   }
 });
 
@@ -976,17 +1050,17 @@ test("备用电源箱顺服务路布置，南端道口接检修面，地下线�
   assert.ok(plinth.max.x < pad.max.x && plinth.min.z > pad.min.z);
   assert.ok(plinth.max.z < apron.center[1] - apron.depth / 2);
   assert.ok(apron.center[1] + apron.depth / 2 < pad.max.z);
-  assert.ok(Math.abs(plinth.min.x - pad.min.x - backup.serviceWidth) < 1e-6);
+  assert.ok(Math.abs(pad.max.x - plinth.max.x - backup.serviceWidth) < 1e-6);
   assert.ok(backup.serviceWidth > 4);
   const [west, east] = [
     serviceRoad.center[0] - serviceRoad.width / 2,
     serviceRoad.center[0] + serviceRoad.width / 2,
   ];
-  assert.ok(backup.westWell[0] < west && backup.eastWell[0] > east);
-  assert.equal(backup.westWell[2], backup.eastWell[2]);
+  assert.ok(backup.cableWell[0] < west && backup.cableWell[2] > plinth.max.z);
+  assert.ok(backup.conduit.every(([x]) => x < west));
   assert.equal(
     plan.getObjectsByProperty("name", "backup-power-cable-well").length,
-    2,
+    1,
   );
   assert.equal(plan.getObjectByName("backup-power-building-inlet"), undefined);
   const inlet = new Box3().setFromObject(

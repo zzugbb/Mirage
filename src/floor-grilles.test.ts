@@ -180,6 +180,9 @@ test("只有送风剖面打开共用静压箱，剖口外地板和格栅开口�
   ray.ray.origin.set(x, 1, z);
   assert.equal(ray.intersectObject(floor).length, 0);
   assert.equal(ray.intersectObject(cut).length, 0);
+  // 同一侧的长走道和两列格栅之间仍是完整地面。
+  ray.ray.origin.set(supplySection.x, 1, 0);
+  close(ray.intersectObject(cut)[0].point.y, floorSurfaceY);
   ray.ray.origin.set(5, 1, 3);
   close(ray.intersectObject(floor)[0].point.y, floorSurfaceY);
   close(ray.intersectObject(cut)[0].point.y, floorSurfaceY);

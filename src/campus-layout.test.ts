@@ -13,6 +13,7 @@ import {
   campusRoomId,
   campusSitePlan,
   loadingVehiclePose,
+  heatService,
 } from "./campus-layout.ts";
 import { spatialSnapshot } from "./spatial.ts";
 
@@ -217,6 +218,92 @@ test("样板厢式车倒入和转向主路驶出时，车体扫掠通过道口�
   assert.ok(parked.x + rear > unloading.center[0] + unloading.width / 2);
   assert.ok(parked.x + front < bay.center[0] + bay.width / 2);
   assert.ok(Math.abs(parked.z - bay.center[1]) + half < bay.depth / 2);
+});
+
+test("检修车从主路倒进西侧装卸位，两处机位可整机平移至道口", () => {
+  const { zones, mainRoad, loading } = campusSitePlan("campus-01")!;
+  const apron = zones.find((z) => z.kind === "heat")!.access;
+  const pad = campusById("outdoor-heat")!;
+  const north = mainRoad.center[1] - mainRoad.depth / 2;
+  const south = mainRoad.center[1] + mainRoad.depth / 2;
+  const padSouth = pad.origin[2] + pad.size[2] / 2;
+  function paved(x: number, z: number) {
+    if (z >= north - 1e-8)
+      return (
+        z <= south && Math.abs(x - mainRoad.center[0]) <= mainRoad.width / 2
+      );
+    if (z > padSouth) return Math.abs(x - apron.center[0]) <= apron.width / 2;
+    return (
+      Math.abs(x - pad.origin[0]) <= pad.size[0] / 2 &&
+      z >= pad.origin[2] - pad.size[2] / 2
+    );
+  }
+  const { condenser, reserved, vehicleBay } = heatService;
+  const { van, reverse } = loading;
+  const radius = reverse.radius;
+  const [lane, stop] = vehicleBay.center;
+  const roadZ = mainRoad.center[1] - 0.3;
+  const stopAxle = stop - (van.length / 2 - van.rearOverhang);
+  const perimeter: [number, number][] = [];
+  for (let i = 0; i <= 24; i++) {
+    const along = (van.length * i) / 24 - van.rearOverhang;
+    const across = van.width * (i / 24 - 0.5);
+    perimeter.push(
+      [along, -van.width / 2],
+      [along, van.width / 2],
+      [-van.rearOverhang, across],
+      [van.length - van.rearOverhang, across],
+    );
+  }
+  function checkVan(x: number, z: number, angle: number) {
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle);
+    for (const [along, across] of perimeter) {
+      const px = x + cos * along - sin * across,
+        pz = z + sin * along + cos * across;
+      assert.ok(paved(px, pz), "车体应落在道路、道口或场坪内");
+      for (const bay of [condenser, reserved])
+        assert.ok(
+          Math.abs(px - bay.center[0]) > bay.width / 2 ||
+            Math.abs(pz - bay.center[1]) > bay.depth / 2,
+        );
+    }
+  }
+  for (let i = 0; i <= 160; i++) {
+    const t = i / 160;
+    const a = (t * Math.PI) / 2;
+    checkVan(
+      lane + radius - radius * Math.sin(a),
+      roadZ - radius + radius * Math.cos(a),
+      a,
+    );
+    checkVan(
+      lane,
+      roadZ - radius + (stopAxle - roadZ + radius) * t,
+      Math.PI / 2,
+    );
+  }
+  // 以整个设备座的外廓作为搬运包络。从机位侧移入共用通道，再沿直线运至主路。
+  for (const [bay, other] of [
+    [condenser, reserved],
+    [reserved, condenser],
+  ] as const) {
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80;
+      for (const [x, z] of [
+        [bay.center[0] + (lane - bay.center[0]) * t, bay.center[1]],
+        [lane, bay.center[1] + (roadZ - bay.center[1]) * t],
+      ]) {
+        assert.ok(
+          Math.abs(x - other.center[0]) > (bay.width + other.width) / 2 ||
+            Math.abs(z - other.center[1]) > (bay.depth + other.depth) / 2,
+        );
+        for (const dx of [-bay.width / 2, bay.width / 2])
+          for (const dz of [-bay.depth / 2, bay.depth / 2])
+            assert.ok(paved(x + dx, z + dz));
+      }
+    }
+  }
 });
 
 test("上层按唯一码汇总同一机房，保留逐指标有效数与未知读数", () => {

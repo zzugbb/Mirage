@@ -158,11 +158,8 @@ import {
   type RoomLayoutScope,
 } from "./room-layout";
 import type { AirflowView, AirflowViewRequest } from "./airflow-view";
-import {
-  airflowSnapshot,
-  representativeAirflowDevice,
-  type AirflowRoute,
-} from "./airflow";
+import { isAirflowOverview } from "./airflow-stage";
+import { airflowSnapshot, representativeAirflowDevice } from "./airflow";
 import { AirflowDetails } from "./components/AirflowDetails";
 import { SlicePlaneDetails } from "./components/SlicePlaneDetails";
 import { rangeSegments } from "./range-segments";
@@ -299,12 +296,7 @@ import {
   partInspectionSequence,
 } from "./part-inspection";
 import { grilleRowById, rackGrilleRelations } from "./floor-grilles";
-import {
-  activeAirflowInspection,
-  airflowInspectionContext,
-  beginAirflowInspection,
-  type AirflowInspection,
-} from "./airflow-inspection";
+import { airflowInspectionContext } from "./airflow-inspection";
 import {
   useCallback,
   useEffect,
@@ -1100,18 +1092,7 @@ export function Workspace() {
     onlyAlarms: boolean;
   } | null>(null);
   const [returningFromAirflow, setReturningFromAirflow] = useState(false);
-  const [airflowVisit, setAirflowVisit] = useState<AirflowInspection | null>(
-    null,
-  );
   const airflowContext = airflowInspectionContext(state, layer, revision);
-  const activeAirflowVisit = activeAirflowInspection(
-    airflowVisit,
-    selected,
-    airflowContext,
-  );
-  useEffect(() => {
-    if (airflowVisit && !activeAirflowVisit) setAirflowVisit(null);
-  }, [airflowVisit, activeAirflowVisit]);
   const responseContext = airflowResponseContext(airflowContext, selected);
   const [airflowResponse, setAirflowResponse] = useState<{
     target: AirflowResponseTarget;
@@ -1219,7 +1200,7 @@ export function Workspace() {
   const [coolingReturning, setCoolingReturning] = useState(false);
   const [coolingDrainVisit, setCoolingDrainVisit] = useState<{
     link: NonNullable<ReturnType<typeof coolingDrainLink>>;
-    view: "terminals" | "terminal-face";
+    camera: TaskViewMemory | null;
     revision: number;
   } | null>(null);
   const activeCoolingDrain =
@@ -1246,25 +1227,12 @@ export function Workspace() {
     !!coolingProbe &&
     coolingVisit?.locatedEndpoint?.id === selected &&
     selected === coolingProbe.probe.id;
-  const locatedCoolingDevice =
-    layer === "airflow" && coolingVisit?.locatedEndpoint?.id === selected
-      ? coolingVisit.locatedEndpoint.deviceId
-      : null;
   useEffect(() => {
     if (
       coolingVisit &&
-      !locatedCoolingDevice &&
       !atCoolingProbe &&
       !activeCoolingDrain &&
       !coolingReturning &&
-      !(
-        activeAirflowVisit &&
-        coolingRangeIncludes(
-          coolingVisit.rackId,
-          activeAirflowVisit.deviceId,
-          state.deviceId,
-        )
-      ) &&
       (selected === coolingSource.id ||
         !coolingRangeIncludes(coolingVisit.rackId, selected, state.deviceId))
     )
@@ -1274,8 +1242,6 @@ export function Workspace() {
     coolingReturning,
     selected,
     state.deviceId,
-    activeAirflowVisit,
-    locatedCoolingDevice,
     atCoolingProbe,
     activeCoolingDrain,
   ]);
@@ -2270,11 +2236,7 @@ export function Workspace() {
     coolingRangeOpen &&
     !review.analysis;
   const serviceRack = showingCoolingRange ? coolingRangeState.rackId : null;
-  const airflowSelection =
-    activeAirflowVisit?.deviceId ??
-    locatedCoolingDevice ??
-    serviceRack ??
-    selected;
+  const airflowSelection = serviceRack ?? selected;
   const airflow = useMemo(
     () =>
       layer === "airflow" && state.level === "room"
@@ -3990,7 +3952,6 @@ export function Workspace() {
           });
       }
       if (enter) rememberInspectionFocus();
-      setAirflowVisit(null);
       setPowerLinkId((current) =>
         powerContextIncludes(id, state.deviceId, current) ? current : null,
       );
@@ -4085,7 +4046,6 @@ export function Workspace() {
   ) => {
     if (returningToRoomList) return;
     rememberInspectionFocus(showDetails);
-    setAirflowVisit(null);
     setNetworkLinkId((current) =>
       networkContextIncludes(id, state.deviceId, current) ? current : null,
     );
@@ -4989,7 +4949,6 @@ export function Workspace() {
     setNetworkMapRestore((n) => n + 1);
   };
   const clearCoolingInspection = () => {
-    setAirflowVisit(null);
     setAirflowResponse(null);
     setCoolingVisit(null);
     setCoolingReturning(false);
@@ -5045,9 +5004,7 @@ export function Workspace() {
       setAirflowOrigin(null);
     } else if (
       layer !== "airflow" ||
-      (ready &&
-        (state.level !== "room" ||
-          (selected !== airflowOrigin.target && !activeAirflowVisit)))
+      (ready && (state.level !== "room" || selected !== airflowOrigin.target))
     ) {
       setAirflowOrigin(null);
     }
@@ -5059,12 +5016,10 @@ export function Workspace() {
     state.level,
     layer,
     selected,
-    activeAirflowVisit,
   ]);
   const returnFromRoomAirflow = () => {
     if (!recordReturnAvailable || !airflowOrigin) return;
     setReturningFromAirflow(true);
-    setAirflowVisit(null);
     setAirflowResponse(null);
     setQuery(airflowOrigin.query);
     setMetric(airflowOrigin.metric);
@@ -5134,7 +5089,6 @@ export function Workspace() {
         onlyAlarms,
       });
     }
-    setAirflowVisit(null);
     if (review.analysis && state.playing)
       dispatch({ type: "seek", time: state.time });
     control({ type: "room-airflow", id: target.id });
@@ -5261,7 +5215,6 @@ export function Workspace() {
       scroll: origin.scroll,
       listScroll: origin.listScroll,
     };
-    setAirflowVisit(null);
     if (origin.level === "room" && state.level !== "room")
       requestTopicRoom(origin.check.sourceId);
     else if (sourceAnchor === origin.anchor) pick(origin.check.sourceId);
@@ -5393,7 +5346,6 @@ export function Workspace() {
       deviceId: origin.deviceId,
       scroll: origin.scroll,
     };
-    setAirflowVisit(null);
     if (origin.level === "room" && state.level !== "room")
       requestTopicRoom(origin.scopeId);
     else if (sourceAnchor === origin.anchor) pick(origin.scopeId);
@@ -5534,7 +5486,6 @@ export function Workspace() {
   const returnCoolingRange = () => {
     if (!coolingVisit || !topicReturnAvailable) return;
     const origin = coolingVisit;
-    setAirflowVisit(null);
     setAirflowResponse(null);
     coolingRangeRestore.current = origin.position;
     setCoolingRangeState({
@@ -5622,7 +5573,6 @@ export function Workspace() {
     if (!spaceVisit || !recordReturnAvailable) return;
     const origin = spaceVisit;
     setSpaceReturning(true);
-    setAirflowVisit(null);
     setPowerLinkId(null);
     setNetworkLinkId(null);
     control({ type: "open-resource", id: origin.range.rackId });
@@ -5970,7 +5920,6 @@ export function Workspace() {
     setCoolingReturning(false);
     coolingRangeRestore.current = null;
     coolingSearchFocus.current = false;
-    setAirflowVisit(null);
     setPowerLinkId(null);
     setNetworkLinkId(null);
     setSourceCheck(null);
@@ -6115,32 +6064,8 @@ export function Workspace() {
       section?.focus({ preventScroll: true });
     }
   };
-  const previewAirflowEndpoint = (route: AirflowRoute, id: string) => {
-    const visit = beginAirflowInspection(activeAirflowVisit, route, id, {
-      originId: selected,
-      context: airflowContext,
-      nav,
-      inspector,
-      analysis: review.analysis,
-    });
-    if (!visit) return;
-    pick(id);
-    setAirflowVisit(visit);
-    setAirflowExplanation("endpoint");
-  };
-  const locateAirflowEndpoint = (id: string) => {
-    const route = airflow?.routes[0];
-    if (
-      coolingVisit &&
-      route?.rackId === coolingVisit.rackId &&
-      !deviceById(id)
-    )
-      setCoolingVisit({
-        ...coolingVisit,
-        locatedEndpoint: { id, deviceId: route.deviceId },
-      });
-    focus(id, { installation: entityById(id)?.kind === "device" });
-  };
+  const locateAirflowEndpoint = (id: string) =>
+    focus(id, { installation: true });
   const coolingProbeCheck = coolingVisit &&
     coolingProbe &&
     !coolingReturning &&
@@ -6296,26 +6221,8 @@ export function Workspace() {
     />
   );
   const currentAirflowRoute = airflow?.routes[0];
-  const recordedAirflowView =
-    airflowViewRequest?.restoreRecord &&
-    airflowViewRequest.deviceId === currentAirflowRoute?.deviceId
-      ? airflowViewRequest.view
-      : null;
-  // 重建开始时引擎会清空取景。面板沿用返回记录，直到引擎接回同一视角。
-  const airflowDetailView = airflowStageView ?? recordedAirflowView;
-  useEffect(() => {
-    if (
-      airflowViewRequest?.restoreRecord &&
-      airflowViewRequest.deviceId !== locatedCoolingDevice
-    )
-      setAirflowViewRequest(null);
-  }, [airflowViewRequest, locatedCoolingDevice]);
-  const terminalDrainView =
-    airflowDetailView === "terminals" || airflowDetailView === "terminal-face"
-      ? airflowDetailView
-      : null;
-  const terminalDrainLink =
-    terminalDrainView &&
+  const airflowDrainLink =
+    isAirflowOverview(airflowStageView) &&
     currentAirflowRoute &&
     !airflowOrigin &&
     airflowSelection === currentAirflowRoute.deviceId &&
@@ -6323,48 +6230,43 @@ export function Workspace() {
       ? coolingDrainLink(currentAirflowRoute)
       : null;
   const openCoolingDrain = () => {
-    if (!ready || !terminalDrainLink || !terminalDrainView) return;
+    if (!ready || !airflowDrainLink) return;
     setCoolingDrainVisit({
-      link: terminalDrainLink,
-      view: terminalDrainView,
+      link: airflowDrainLink,
+      camera: captureTaskView.current?.("room") ?? null,
       revision,
     });
     setAirflowResponse(null);
     control({ type: "analysis", value: false });
     control({ type: "layer", layer: "overview" });
-    pick(terminalDrainLink.sourceId);
+    pick(airflowDrainLink.sourceId);
     requestCrossing(drainJointInspection("cabinet"));
   };
   const returnCoolingDrainAirflow = () => {
     if (!recordReturnAvailable || !coolingVisit || !activeCoolingDrain) return;
     const {
-      link: { deviceId, sourceId },
-      view,
+      link: { deviceId },
+      camera,
     } = activeCoolingDrain;
     setCoolingDrainVisit(null);
-    control({ type: "analysis", value: false });
     showAirflow(deviceId, "return");
-    pick(sourceId);
-    setCoolingVisit({
-      ...coolingVisit,
-      locatedEndpoint: { id: sourceId, deviceId },
-    });
-    setAirflowViewRequest({ view, deviceId, restoreRecord: true });
+    setPendingReturnView({ selected: deviceId, layer: "airflow", camera });
     setAirflowExplanation("drain");
   };
   const airflowInspector = airflow && (
     <AirflowDetails
-      view={airflowDetailView}
+      view={airflowStageView}
       snapshot={airflow}
       selected={selected}
       ready={ready}
-      onDrain={terminalDrainLink ? openCoolingDrain : undefined}
-      onInspect={(view) => {
+      onDrain={airflowDrainLink ? openCoolingDrain : undefined}
+      onInspect={() => {
         const route = airflow.routes[0];
         if (!route || !ready) return;
-        if (view !== "return-tray" && selected !== route.sourceId)
-          previewAirflowEndpoint(route, route.sourceId);
-        setAirflowViewRequest({ view, deviceId: route.deviceId });
+        setAirflowViewRequest({
+          view: "return-tray",
+          deviceId: route.deviceId,
+        });
         setAirflowExplanation("endpoint");
       }}
       onExplained={() => setAirflowExplanation(null)}
@@ -6507,7 +6409,6 @@ export function Workspace() {
     setLayoutReturning(true);
     if (layoutVisit.id === coolingSource.id && coolingVisit) {
       setCoolingVisit(null);
-      setAirflowVisit(null);
       setAirflowResponse(null);
     }
     if (layoutVisit.resourceList) {
@@ -6805,7 +6706,7 @@ export function Workspace() {
       roomPath: true,
       group: "服务范围检视往返",
       label: activeCoolingDrain
-        ? `← 返回 ${deviceById(activeCoolingDrain.link.deviceId)?.name} ${activeCoolingDrain.view === "terminal-face" ? "上下风口" : "气流端点"}`
+        ? `← 返回 ${deviceById(activeCoolingDrain.link.deviceId)?.name} 气流观察`
         : `← 返回服务范围 · ${rackById(coolingVisit.rackId)?.name}${device ? ` / ${device}` : ""}`,
       caption: activeCoolingDrain
         ? undefined
@@ -8690,15 +8591,7 @@ export function Workspace() {
             }
             airflow={airflow}
             airflowViewRequest={airflowViewRequest}
-            onAirflowViewChange={(view) => {
-              setAirflowStageView(view);
-              if (view)
-                setAirflowViewRequest((current) =>
-                  current?.restoreRecord && current.view === view
-                    ? null
-                    : current,
-                );
-            }}
+            onAirflowViewChange={setAirflowStageView}
             onExplainAirflow={() => {
               takeover();
               control({ type: "analysis", value: false });
@@ -8706,7 +8599,6 @@ export function Workspace() {
               if (matchMedia("(max-width: 1099px)").matches) setNav(false);
               setAirflowExplanation("summary");
             }}
-            airflowVisit={activeAirflowVisit}
             airflowResponseActive={!!activeAirflowResponse}
             airflowResponseReady={!!currentFeedback?.structureSettled}
             onCompareAirflow={(route, preserveView) => {
@@ -8724,15 +8616,6 @@ export function Workspace() {
               control({ type: "analysis", value: true });
               setInspector(true);
               if (matchMedia("(max-width: 1099px)").matches) setNav(false);
-            }}
-            onReturnAirflowEndpoint={() => {
-              if (!activeAirflowVisit) return;
-              if (activeAirflowVisit.inspector)
-                setAirflowExplanation("endpoint");
-              pick(activeAirflowVisit.originId);
-              setNav(activeAirflowVisit.nav);
-              setInspector(activeAirflowVisit.inspector);
-              control({ type: "analysis", value: activeAirflowVisit.analysis });
             }}
             aisle={aisle}
             networkLinkId={activeNetworkLink}

@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activeAirflowInspection,
   airflowEndpointObject,
   airflowInspectionContext,
-  beginAirflowInspection,
 } from "./airflow-inspection.ts";
 import { airflowSnapshot } from "./airflow.ts";
 import { devices } from "./installation.ts";
@@ -28,56 +26,18 @@ test("全部设备气流端点只关联既有制冷单元、格栅排和本机�
   }
 });
 
-test("连续端点预览保持首次对象与面板状态，同一设备支路随回看更新且过期仍静态", () => {
-  const state = createWorkspace().scene;
-  const context = airflowInspectionContext(state, "airflow", 0);
-  for (const deviceId of ["srv-27", "srv-59"]) {
-    const route = airflowSnapshot(60, spatialSnapshot(60).readings, deviceId)
+test("同一设备支路随回看更新，过期保留静态方向", () => {
+  for (const id of ["srv-27", "srv-59"]) {
+    const before = airflowSnapshot(40, spatialSnapshot(40).readings, id)
       .routes[0];
-    const origin = {
-      originId: deviceId,
-      context,
-      nav: true,
-      inspector: false,
-      analysis: true,
-    };
-    let visit = beginAirflowInspection(
-      null,
-      route,
-      airflowEndpointObject(route, "floor").id,
-      origin,
-    )!;
-    for (const kind of ["supply", "intake", "return", "receiver"] as const) {
-      const target = airflowEndpointObject(route, kind).id;
-      visit = beginAirflowInspection(visit, route, target, {
-        ...origin,
-        originId: visit.targetId,
-        nav: false,
-        inspector: true,
-        analysis: false,
-      })!;
-      assert.equal(visit.originId, deviceId);
-      assert.equal(visit.nav, true);
-      assert.equal(visit.inspector, false);
-      assert.equal(visit.analysis, true);
-      assert.equal(activeAirflowInspection(visit, target, context), visit);
-      const later = airflowSnapshot(
-        120,
-        spatialSnapshot(120).readings,
-        visit.deviceId,
-      ).routes[0];
-      assert.equal(later.id, route.id);
-      assert.deepEqual(later.segments, route.segments);
-      if (deviceId === "srv-59") {
-        assert.equal(later.animated, false);
-        assert.match(later.endpoints[2].detail, /过期/);
-      } else
-        assert.notEqual(later.endpoints[2].detail, route.endpoints[2].detail);
+    const later = airflowSnapshot(45, spatialSnapshot(45).readings, id)
+      .routes[0];
+    assert.equal(later.id, before.id);
+    assert.deepEqual(later.segments, before.segments);
+    if (id === "srv-59") {
+      assert.equal(later.animated, false);
+      assert.match(later.endpoints[2].detail, /过期/);
     }
-    assert.equal(
-      beginAirflowInspection(visit, route, "rack-a01", origin),
-      null,
-    );
   }
 });
 
@@ -87,13 +47,6 @@ test("独立气流按显式设备固定支路，回看保留端点核对；定�
   const route = airflowSnapshot(60, spatialSnapshot(60).readings, "srv-01")
     .routes[0];
   assert.equal(route.deviceId, "srv-01");
-  const visit = beginAirflowInspection(null, route, route.sourceId, {
-    originId: "srv-01",
-    context,
-    nav: true,
-    inspector: true,
-    analysis: false,
-  })!;
   let review = reviewTransition(workspace, {
     type: "scene",
     action: { type: "seek", time: 120 },
@@ -114,6 +67,5 @@ test("独立气流按显式设备固定支路，回看保留端点核对；定�
     airflowInspectionContext(workspace.scene, "environment", 0),
     airflowInspectionContext(workspace.scene, "airflow", 1),
   ])
-    assert.equal(activeAirflowInspection(visit, visit.targetId, changed), null);
-  assert.equal(activeAirflowInspection(visit, "room-01", context), null);
+    assert.notEqual(changed, context);
 });

@@ -455,6 +455,12 @@ export function CampusWorkspace({
             <section className="campus-access">
               <h3>{floorArea.serviceAisle ? "柜列与通行" : "运维布置"}</h3>
               <p>{floorArea.equipment.map(({ name }) => name).join(" · ")}</p>
+              {floorArea.climate && (
+                <p>
+                  {floorArea.climate.name}
+                  与屋面室外机配对，西墙百叶接独立通风管。
+                </p>
+              )}
               {floorArea.serviceAisle && (
                 <p>
                   货梯经左侧通道接后走廊。进门后，经 UPS
@@ -466,7 +472,10 @@ export function CampusWorkspace({
           {outdoor?.kind === "heat" && (
             <section className="campus-access" aria-label="制冷剂回路">
               <h3>{coolingRejection.condenser}</h3>
-              <p>双管沿西墙敷设，连接 01 号机房精密空调。</p>
+              <p>
+                双管接 01
+                号机房精密空调。检修车由南侧倒入，在机位外侧装卸，北端预留第二机位。
+              </p>
               <ul className="campus-cooling-key">
                 {refrigerantLines.map(({ id, name, color }) => (
                   <li key={id}>
@@ -479,6 +488,12 @@ export function CampusWorkspace({
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {outdoor?.kind === "parking" && (
+            <section className="campus-access">
+              <h3>车辆停放</h3>
+              <p>{target.description}</p>
             </section>
           )}
           {outdoor?.kind === "backup" && (
@@ -500,10 +515,7 @@ export function CampusWorkspace({
                 className="campus-relation-explanation"
                 hidden={!showPowerRoute}
               >
-                <p>
-                  线路从备用电源箱出发，经地下管沟跨服务路，接到 A
-                  栋外墙的配电接线盒。
-                </p>
+                <p>电缆经场坪检修井接到 A 栋东墙的配电接线盒。</p>
                 <p>楼内经供配电区送往机房。{outdoor.status}</p>
               </div>
             </section>
@@ -572,7 +584,7 @@ export function CampusWorkspace({
                   <>
                     {outdoor?.kind === "heat" ? (
                       <div>
-                        <dt>检修步道宽度</dt>
+                        <dt>检修车道口</dt>
                         <dd>{outdoor.access.width.toFixed(2)} m</dd>
                       </div>
                     ) : (

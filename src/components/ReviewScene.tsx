@@ -86,9 +86,12 @@ import {
 import { EnvironmentProbeList } from "./EnvironmentDetails";
 import type { RackUnitRange } from "../rack-space";
 import { spaceRangeLabel } from "../space-inspection";
-import { type AirflowInspection } from "../airflow-inspection";
 import { pduInspectionScene, type PduInspection } from "../pdu-outlets";
-import { airflowStage, showAirflowEndpoint } from "../airflow-stage";
+import {
+  airflowStage,
+  isAirflowOverview,
+  showAirflowEndpoint,
+} from "../airflow-stage";
 import type { AirflowView, AirflowViewRequest } from "../airflow-view";
 import { airflowReturnTray } from "../airflow-return-tray";
 import { ModelLoadNotice } from "./ModelLoadNotice";
@@ -142,6 +145,7 @@ import {
   type AirflowRoute,
 } from "../airflow";
 import { AirflowGeometry } from "../scene/airflow";
+import { coolingTerminalAnchors } from "../cooling-terminal-face";
 import { observeLabelLayout } from "../scene/label-layout";
 import {
   maintenanceAreas,
@@ -220,11 +224,9 @@ export function ReviewScene({
   coolingRangeObservation,
   onShowRoomAirflow,
   onOpenAirflowInstallation,
-  airflowVisit,
   airflowResponseActive,
   airflowResponseReady,
   onCompareAirflow,
-  onReturnAirflowEndpoint,
   aisle,
   networkLinkId = null,
   showNetworkPatch = false,
@@ -385,7 +387,6 @@ export function ReviewScene({
   selectedId: string;
   roomDevice?: ReturnType<typeof deviceById>;
   alarmOriginId?: string;
-  airflowVisit: AirflowInspection | null;
   airflow: AirflowSnapshot | null;
   airflowViewRequest: AirflowViewRequest | null;
   onExplainAirflow: () => void;
@@ -397,7 +398,6 @@ export function ReviewScene({
   airflowResponseActive: boolean;
   airflowResponseReady: boolean;
   onCompareAirflow: (route: AirflowRoute, preserveView: () => void) => void;
-  onReturnAirflowEndpoint: () => void;
   aisle?: MaintenanceAisle;
   networkLinkId?: string | null;
   showNetworkPatch?: boolean;
@@ -662,7 +662,6 @@ export function ReviewScene({
     ((maintenanceView?.view === "doors" && layer === "overview") ||
       (layer === "airflow" &&
         (flowView === "return-tray" ||
-          flowView === "terminal-face" ||
           (coolingRangeObservation && !!flowView))) ||
       (layer === "overview" &&
         (crossing?.kind === "tray-bay" ||
@@ -1059,6 +1058,25 @@ export function ReviewScene({
   ]);
   const visibleAirflow = airflow;
   const trayRoute = visibleAirflow?.routes[0];
+  const labelRoutes =
+    flowView === "intake"
+      ? visibleAirflow?.routes
+      : visibleAirflow?.routes.slice(0, 1);
+  const airflowLabels =
+    labelRoutes?.flatMap((route) =>
+      route.endpoints
+        .filter(({ kind }) => showAirflowEndpoint(flowView, kind))
+        .map((endpoint) => {
+          const { kind } = endpoint;
+          const unitPort = kind === "supply" || kind === "receiver";
+          return {
+            ...endpoint,
+            id: `${unitPort ? route.sourceId : route.id}-${kind}`,
+            point: unitPort ? coolingTerminalAnchors[kind] : endpoint.point,
+            animated: unitPort || route.animated,
+          };
+        }),
+    ) ?? [];
   const returnTrayMarkers =
     flowView === "return-tray" && trayRoute
       ? airflowReturnTray(trayRoute).markers
@@ -1202,6 +1220,7 @@ export function ReviewScene({
                   ))) &&
               active!.presentation.pose.inspection === 0),
         );
+        flow.frameRoomArrows(active!.camera);
         flow.animate(
           airflowVisualTime(
             currentState.current,
@@ -2014,7 +2033,7 @@ export function ReviewScene({
     engine.current?.clearAirflowView();
   }, [
     airflow?.routes[0]?.id,
-    airflowVisit?.originId ?? selectedId,
+    selectedId,
     layer,
     state.level,
     shotRevision,
@@ -2033,11 +2052,7 @@ export function ReviewScene({
     )
       return;
     handledAirflowView.current = airflowViewRequest;
-    airflowWorkspace.observe(
-      route,
-      airflowViewRequest.view,
-      !airflowViewRequest.restoreRecord,
-    );
+    airflowWorkspace.observe(route, airflowViewRequest.view);
   }, [
     airflowViewRequest,
     airflow?.routes[0]?.deviceId,
@@ -2049,7 +2064,8 @@ export function ReviewScene({
     airflowGeometry.current?.update(visibleAirflow, flowView);
     const models = engine.current?.models;
     if (models) {
-      const open = !!visibleAirflow && flowView === "supply";
+      const open =
+        !!visibleAirflow?.routes.length && isAirflowOverview(flowView);
       models.floor.visible = !open;
       models.supplyFloor.visible = open;
       engine.current?.invalidate();
@@ -2394,7 +2410,6 @@ export function ReviewScene({
       data-airflow-view={flowView ?? ""}
       data-airflow-stage={airflowStage(flowView)?.kinds.join(" ") ?? ""}
       data-slice-visible={sliceVisible && !!slice}
-      data-airflow-inspection={airflowVisit?.deviceId ?? ""}
       data-airflow-targets={visibleAirflow?.routes
         .map((route) => route.deviceId)
         .join(",")}
@@ -2718,28 +2733,20 @@ export function ReviewScene({
               <b>{area.text}</b>
             </div>
           ))}
-          {visibleAirflow?.routes.flatMap((route) =>
-            route.endpoints
-              .filter((endpoint) =>
-                showAirflowEndpoint(flowView, endpoint.kind),
-              )
-              .map((endpoint) => (
-                <div
-                  key={`${route.id}-${endpoint.kind}`}
-                  hidden
-                  aria-hidden="true"
-                  data-anchor={`${route.id}-${endpoint.kind}`}
-                  data-hotspot={
-                    flowView === "terminal-face" ? "center" : undefined
-                  }
-                  data-anchor-kind="position"
-                  data-anchor-position={endpoint.point.join(",")}
-                  className={`review-flow-anchor review-airflow-endpoint flow-${endpoint.kind} ${route.animated ? "" : "is-static"}`}
-                >
-                  <b>{endpoint.label}</b>
-                </div>
-              )),
-          )}
+          {airflowLabels.map(({ id, kind, label, point, animated }) => (
+            <div
+              key={id}
+              hidden
+              aria-hidden="true"
+              data-anchor={id}
+              data-hotspot="center"
+              data-anchor-kind="position"
+              data-anchor-position={point.join(",")}
+              className={`review-flow-anchor review-airflow-endpoint flow-${kind} ${animated ? "" : "is-static"}`}
+            >
+              <b>{label}</b>
+            </div>
+          ))}
           {returnTrayMarkers.map(({ id, title, point, objectId }) => (
             <div
               key={id}
@@ -3036,18 +3043,9 @@ export function ReviewScene({
             {visibleNetworkMarkers.map((marker) => (
               <line key={marker.id} data-flow-line={marker.id} />
             ))}
-            {visibleAirflow?.routes.flatMap((route) =>
-              route.endpoints
-                .filter((endpoint) =>
-                  showAirflowEndpoint(flowView, endpoint.kind),
-                )
-                .map((endpoint) => (
-                  <line
-                    key={`${route.id}-${endpoint.kind}`}
-                    data-flow-line={`${route.id}-${endpoint.kind}`}
-                  />
-                )),
-            )}
+            {airflowLabels.map(({ id }) => (
+              <line key={id} data-flow-line={id} />
+            ))}
             {returnTrayMarkers.map(({ id }) => (
               <line key={id} data-flow-line={id} />
             ))}
@@ -3504,9 +3502,7 @@ export function ReviewScene({
                 <AirflowPanel
                   snapshot={airflow}
                   selectedId={selectedId}
-                  coolingModel={assets["cooling-01"]}
                   view={flowView}
-                  visit={airflowVisit}
                   ready={sceneSettled}
                   panelRef={airflowWorkspace.panel}
                   sliceEnabled={airflowWorkspace.sliceEnabled}
@@ -3519,10 +3515,6 @@ export function ReviewScene({
                       airflowWorkspace.observe(airflow.routes[0], view);
                   }}
                   onReturn={airflowWorkspace.restore}
-                  onReturnEndpoint={() => {
-                    engine.current?.preservePanelView();
-                    onReturnAirflowEndpoint();
-                  }}
                   onExplain={() => {
                     engine.current?.preservePanelView();
                     onExplainAirflow();

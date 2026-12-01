@@ -1,9 +1,6 @@
 import { createAnnotationGroup } from "./annotations.ts";
 import { floorGrilleSettings as grille } from "../floor-grilles.ts";
 import * as THREE from "three";
-import { LineMaterial } from "three/addons/lines/LineMaterial.js";
-import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import {
   airflowSettings,
   flowPoint,
@@ -13,16 +10,15 @@ import {
 import type { AirflowSnapshot, FlowKind, FlowPoint } from "../airflow.ts";
 import {
   airflowStageEmphasis,
+  isAirflowOverview,
   isRoomAirflowView,
   showAirflowEndpoint,
 } from "../airflow-stage.ts";
 import type { AirflowView } from "../airflow-view.ts";
 import { sliceRackRows } from "../temperature-slice.ts";
 import { airflowReturnTray } from "../airflow-return-tray.ts";
-import { coolingTerminalFace } from "../cooling-terminal-face.ts";
 
 const kinds: FlowKind[] = ["supply", "through", "return"];
-const measureViews = ["return-tray", "terminal-face"] as const;
 const maximumRoutes = sliceRackRows.length;
 type CachedPath = {
   points: FlowPoint[];
@@ -47,19 +43,9 @@ function measureLines(name: string, color: string) {
 /** 少量实例化箭头和粒子；柜面轮廓与柜外方向标保留真实遮挡，不参与拾取。 */
 export class AirflowGeometry {
   root = createAnnotationGroup("airflow");
-  private measures = {
-    "return-tray": measureLines("airflow-return-tray-measures", "#d2e4de"),
-    "terminal-face": measureLines("airflow-terminal-face-outline", "#31a0a8"),
-  };
-  private terminalRulers = new LineSegments2(
-    new LineSegmentsGeometry(),
-    new LineMaterial({
-      color: 0x0f9ba8,
-      linewidth: 2.6,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
+  private trayMeasures = measureLines(
+    "airflow-return-tray-measures",
+    "#d2e4de",
   );
   cone = new THREE.ConeGeometry(0.065, 0.19, 8);
   sphere = new THREE.SphereGeometry(0.055, 8, 6);
@@ -176,11 +162,6 @@ export class AirflowGeometry {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     }
-    this.terminalRulers.name = "airflow-terminal-face-measures";
-    this.terminalRulers.visible = false;
-    this.terminalRulers.raycast = () => {};
-    // 尺线呈现配置投影，置于柜体外观上方。柜面虚线仍按场景深度遮挡。
-    this.terminalRulers.renderOrder = 50;
     for (const { kind, from, to } of [...roomAirArrows, ...plenumArrows]) {
       const material = this.roomArrowMaterials[kind];
       const direction = new THREE.Vector3()
@@ -208,8 +189,7 @@ export class AirflowGeometry {
       this.floorFrames,
       this.deviceFrames,
       this.faceArrows,
-      this.terminalRulers,
-      ...measureViews.map((stage) => this.measures[stage].lines),
+      this.trayMeasures.lines,
     );
   }
   at(path: CachedPath, t: number, target: THREE.Vector3) {
@@ -223,16 +203,15 @@ export class AirflowGeometry {
     this.view = view;
     this.enabled = !!snapshot?.routes.length;
     this.root.visible = this.enabled;
-    const faceView = view === "terminal-face";
+    const overview = isAirflowOverview(view);
     const roomView = isRoomAirflowView(view);
     this.roomArrows.visible = roomView;
     for (const arrow of this.roomArrows.children) {
       arrow.visible = arrow.userData.plenum
-        ? view === "supply"
-        : (view !== "supply" && view !== "return") ||
-          arrow.userData.kind === view;
+        ? overview
+        : overview || arrow.userData.kind === view;
     }
-    this.endpoints.visible = !roomView && view !== "intake";
+    this.endpoints.visible = view === "return-tray";
     this.roomArrowMaterials.supply.opacity =
       0.6 + (snapshot?.coolingCapacity ?? 0) * 0.002;
     this.floorFrames.visible = view === "intake";
@@ -245,42 +224,27 @@ export class AirflowGeometry {
       if (!sparks.visible) sparks.count = 0;
     }
     const route = snapshot?.routes[0];
-    for (const stage of measureViews) {
-      const measure = this.measures[stage];
-      const { lines } = measure;
-      if (view !== stage || !route) {
-        lines.visible = false;
-        continue;
-      }
-      if (measure.routeId !== route.id) {
-        measure.routeId = route.id;
-        const face =
-          stage === "terminal-face" ? coolingTerminalFace(route) : null;
-        const paths =
-          stage === "return-tray"
-            ? airflowReturnTray(route)?.paths
-            : face?.outline;
-        const points = paths?.flat() ?? [];
-        if (face) {
-          this.terminalRulers.geometry.dispose();
-          this.terminalRulers.geometry.setPositions(
-            face.rulers.flat().flatMap((point) => point.toArray()),
-          );
-        }
-        lines.geometry.dispose();
-        lines.geometry.setAttribute(
-          "position",
-          new THREE.Float32BufferAttribute(
-            points.flatMap((point) => point.toArray()),
-            3,
-          ),
-        );
-        lines.geometry.setDrawRange(0, points.length);
-        lines.geometry.computeBoundingSphere();
-      }
-      lines.visible = lines.geometry.drawRange.count > 0;
+    const { lines } = this.trayMeasures;
+    if (
+      view === "return-tray" &&
+      route &&
+      this.trayMeasures.routeId !== route.id
+    ) {
+      this.trayMeasures.routeId = route.id;
+      const points = airflowReturnTray(route).paths.flat();
+      lines.geometry.dispose();
+      lines.geometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(
+          points.flatMap((point) => point.toArray()),
+          3,
+        ),
+      );
+      lines.geometry.setDrawRange(0, points.length);
+      lines.geometry.computeBoundingSphere();
     }
-    this.terminalRulers.visible = this.measures["terminal-face"].lines.visible;
+    lines.visible =
+      view === "return-tray" && !!route && lines.geometry.drawRange.count > 0;
     if (!snapshot) {
       this.endpoints.count = this.floorFrames.count = 0;
       this.deviceFrames.count = this.faceArrows.count = 0;
@@ -378,12 +342,13 @@ export class AirflowGeometry {
         if (
           endpoint.kind === "floor" ||
           endpoint.kind === "intake" ||
+          view !== "return-tray" ||
           !showAirflowEndpoint(view, endpoint.kind)
         )
           continue;
         const kind = endpoint.kind === "receiver" ? "return" : endpoint.kind;
         this.transform.position.fromArray(endpoint.point);
-        this.transform.scale.setScalar(faceView ? 0.24 : 1);
+        this.transform.scale.setScalar(1);
         this.transform.rotation.set(0, 0, 0);
         if (endpoint.kind === "supply" || endpoint.kind === "receiver")
           this.transform.rotation.x = -Math.PI / 2;
@@ -500,6 +465,18 @@ export class AirflowGeometry {
     });
     this.animate(snapshot.time, false, true);
   }
+  frameRoomArrows(camera: THREE.Camera) {
+    if (!this.enabled || !this.roomArrows.visible) return;
+    camera.getWorldDirection(this.tangent);
+    for (const arrow of this.roomArrows.children) {
+      const depth = this.position
+        .copy(arrow.position)
+        .sub(camera.position)
+        .dot(this.tangent);
+      // 保持落点，近景缩小方向标，避免经过镜头的箭头遮住机组。
+      arrow.scale.setScalar(THREE.MathUtils.clamp(depth / 6, 0.001, 1));
+    }
+  }
   animate(time: number, reducedMotion = false, roomReady = true) {
     this.root.visible = this.enabled && roomReady;
     if (!this.root.visible || this.view !== "return-tray") return;
@@ -542,12 +519,8 @@ export class AirflowGeometry {
     }
   }
   dispose() {
-    this.terminalRulers.geometry.dispose();
-    this.terminalRulers.material.dispose();
-    for (const { lines } of Object.values(this.measures)) {
-      lines.geometry.dispose();
-      lines.material.dispose();
-    }
+    this.trayMeasures.lines.geometry.dispose();
+    this.trayMeasures.lines.material.dispose();
     for (const material of Object.values(this.roomArrowMaterials))
       material.dispose();
     this.cone.dispose();

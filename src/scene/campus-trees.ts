@@ -3,9 +3,9 @@ import * as THREE from "three";
 const trees = [
   [-26.7, -14.1, 4.75, 1.48, -0.21, 0.23, 12],
   [-24.3, -8.6, 3.85, 1.33, 0.28, 0.14, 10],
-  [-26.1, -2.1, 4.95, 1.79, -0.16, -0.29, 15],
-  [-24.6, 4.2, 4.17, 1.32, 0.26, -0.17, 11],
-  [-28.3, 6.5, 4.46, 1.69, -0.27, 0.13, 14],
+  [-26.7, -4.9, 4.95, 1.79, -0.16, -0.29, 15],
+  [-22.1, -3.8, 4.17, 1.32, 0.26, -0.17, 11],
+  [-30.0, -9.1, 4.46, 1.69, -0.27, 0.13, 14],
 ] as const;
 
 const leafTones = ["#526d3b", "#5d7142", "#637d44", "#71834a", "#455d35"].map(
@@ -25,6 +25,7 @@ const leafShape = [
 
 export function createCampusTrees(barkMap: THREE.Texture) {
   const grove = new THREE.Group();
+  grove.name = "campus-grove";
   const barkColors = ["#5a5342", "#675e4e", "#776a57", "#635a4b"].map(
     (color) => new THREE.Color(color),
   );

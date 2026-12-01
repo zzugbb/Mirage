@@ -2,7 +2,7 @@ import { Raycaster, Vector3 } from "three";
 import { refrigerantPipe } from "./scene/refrigerant-pipe.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { campusById, campusPosition } from "./campus-layout.ts";
+import { campusById, campusPosition, heatService } from "./campus-layout.ts";
 import {
   campusRefrigerantRun,
   coolingRejection,
@@ -12,7 +12,7 @@ import {
 import { coolingAirUnit } from "./cooling-air-unit.ts";
 
 test("两根制冷剂管从机组侧面经走廊、外墙接至同一台冷凝器", () => {
-  const zone = campusById(coolingRejection.zoneId)!;
+  const [unitX, unitZ] = heatService.condenser.center;
   const building = campusById("building-a")!;
   const westWall = campusPosition(building.id, [
     0,
@@ -39,8 +39,8 @@ test("两根制冷剂管从机组侧面经走廊、外墙接至同一台冷凝�
     assert.equal(covered.at(-2)![1], outside[0][1]);
     assert.ok(outside.every(([x]) => x < westWall));
     const [x, y, z] = outside.at(-1)!;
-    assert.equal(x, zone.origin[0] + coolingRejection.portX);
-    assert.equal(z, zone.origin[2] + offset);
+    assert.equal(x, unitX + coolingRejection.portX);
+    assert.equal(z, unitZ + offset);
     assert.equal(y, coolingRejection.portHeight);
   }
   assert.notDeepEqual(

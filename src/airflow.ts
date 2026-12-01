@@ -22,7 +22,12 @@ import { qualityNames, lifecycleNames } from "./status.ts";
 import { sliceRackRows } from "./temperature-slice.ts";
 import { coolingAirPorts } from "./cooling-air-unit.ts";
 
-export const supplySection = { x: -5.02, z: -0.5, width: 1.17, depth: 7.6 };
+export const supplySection = {
+  x: coolingAirPorts.supply[0],
+  z: coolingAirPorts.supply[2] + 1.22,
+  width: 1.0,
+  depth: 1.62,
+};
 
 type RoomAirArrow = {
   kind: "supply" | "return";
@@ -90,16 +95,16 @@ export const roomAirArrows: RoomAirArrow[] = [
 ];
 
 export const plenumArrows: RoomAirArrow[] = [
-  ...[-3.9, -2.8, -1.7, -0.6, 0.65, 1.8].map((z): RoomAirArrow => ({
+  {
     kind: "supply",
-    from: [supplySection.x - 0.23, -0.11, z],
-    to: [supplySection.x - 0.23, -0.11, z + 0.52],
-  })),
-  ...airflowSettings.floorOutlets.map(({ z }): RoomAirArrow => ({
+    from: [supplySection.x - 0.12, -0.1, supplySection.z - 0.59],
+    to: [supplySection.x - 0.12, -0.1, supplySection.z - 0.18],
+  },
+  {
     kind: "supply",
-    from: [supplySection.x - 0.23, -0.11, z],
-    to: [supplySection.x + 0.4, -0.11, z],
-  })),
+    from: [supplySection.x - 0.12, -0.1, supplySection.z],
+    to: [supplySection.x + 0.22, -0.1, supplySection.z + 0.45],
+  },
 ];
 
 export type FlowPoint = [number, number, number];
