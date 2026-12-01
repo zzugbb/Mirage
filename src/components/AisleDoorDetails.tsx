@@ -84,9 +84,12 @@ export function AisleDoorDetails({
         pdus
           .filter((pdu) => pdu.rackId === gap.rear.area.rackId)
           .map((pdu) => {
-            const sweep = maintenanceDoorSweep(maintenanceAreas(pdu.rackId)[1]);
-            const { side } = pduDoorLeaf(sweep, pdu.id);
-            const context = `柜后检修 · ${side}`;
+            const sweep =
+              gap.rear.area.kind === "rear"
+                ? gap.rear
+                : maintenanceDoorSweep(maintenanceAreas(pdu.rackId)[1]);
+            const { leaf, side } = pduDoorLeaf(sweep, pdu.id);
+            const context = `柜后检修 · ${side}${leaf === gap.leaf ? " · 当前量取侧" : ""}`;
             const name = "开后门核对 " + pduName(pdu.id) + " ↗";
             return (
               <button

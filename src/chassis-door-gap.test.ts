@@ -29,6 +29,14 @@ test("四组通道核对抽拉前沿和对侧两扇后门", () => {
         assert.equal(drawn.peer, peer);
         assert.equal(drawn.leaves.length, 2);
         assert.notDeepEqual(drawn.selected.leaf, mounted.selected.leaf);
+        for (const [comparison, feed] of [
+          [mounted, "A"],
+          [drawn, "B"],
+        ] as const) {
+          assert.equal(comparison.peerPdus.length, 1);
+          assert.equal(comparison.peerPdus[0].rackId, peer.rackId);
+          assert.equal(comparison.peerPdus[0].feed, feed);
+        }
         assert.ok(
           drawn.gap.distance <=
             chassisDoorGap(

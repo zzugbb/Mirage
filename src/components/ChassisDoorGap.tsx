@@ -1,4 +1,4 @@
-import { pdus, pduName } from "../power-config";
+import { pduName } from "../power-config";
 import type { MaintenanceAisle } from "../maintenance";
 import { useMemo } from "react";
 import { chassisDoorGap, type RearDoorPosition } from "../chassis-door-gap";
@@ -184,17 +184,15 @@ export function ChassisDoorGap({
         按安装外廓俯视量取。门厚、把手与人员占位未计入，现场净距待实测。
       </small>
 
-      {pdus
-        .filter((pdu) => pdu.rackId === peer.rackId)
-        .map((pdu) => (
-          <button
-            key={pdu.id}
-            disabled={!ready}
-            onClick={() => onLocate(aisle, pdu.id)}
-          >
-            对侧柜后 · 定位 {pduName(pdu.id)} 插座 ↗
-          </button>
-        ))}
+      {comparison.peerPdus.map((pdu) => (
+        <button
+          key={pdu.id}
+          disabled={!ready}
+          onClick={() => onLocate(aisle, pdu.id)}
+        >
+          对侧柜后 · 定位 {pduName(pdu.id)} 插座 ↗
+        </button>
+      ))}
     </details>
   );
 }

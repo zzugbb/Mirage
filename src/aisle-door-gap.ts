@@ -4,6 +4,7 @@ import {
 } from "./planar-gap.ts";
 export { doorBaselineGap };
 import {
+  doorLeafSide,
   doorTip,
   type DoorLeaf,
   type DoorReference,
@@ -35,11 +36,7 @@ export function opposedDoorGap(
   const leaf =
     rear.leaves.length === 1
       ? rear.leaves[0]
-      : rear.leaves.find((leaf) =>
-          side === "left"
-            ? leaf.hingeX > rear.area.position[0]
-            : leaf.hingeX < rear.area.position[0],
-        );
+      : rear.leaves.find((leaf) => doorLeafSide(rear.area, leaf) === side);
   if (!leaf) return null;
   const gap = doorBaselineGap(
     baseline(front.leaves[0], aisleDoorPose(front, position).angle),

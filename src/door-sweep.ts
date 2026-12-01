@@ -10,6 +10,13 @@ export type DoorLeaf = {
   closedDirection: number;
   outward: number;
 };
+/** 站在该柜面外侧朝向柜体，按铰轴位置辨认左右。 */
+export function doorLeafSide(area: MaintenanceArea, leaf: DoorLeaf) {
+  return (leaf.hingeX - area.position[0]) * area.direction < 0
+    ? "left"
+    : "right";
+}
+
 export function doorTip(leaf: DoorLeaf, degrees: number) {
   const a = (degrees * Math.PI) / 180;
   return {

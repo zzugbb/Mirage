@@ -1,4 +1,9 @@
-import { maintenanceDoorSweep, doorTip, type DoorSweep } from "./door-sweep.ts";
+import {
+  maintenanceDoorSweep,
+  doorLeafSide,
+  doorTip,
+  type DoorSweep,
+} from "./door-sweep.ts";
 import { maintenanceAreas, type MaintenanceAisle } from "./maintenance.ts";
 import { pduById } from "./power-config.ts";
 import { pduOutlet } from "./pdu-outlets.ts";
@@ -13,10 +18,7 @@ export function pduDoorLeaf(sweep: DoorSweep, pduId: string) {
   );
   return {
     leaf,
-    side:
-      (leaf.hingeX - sweep.area.position[0]) * sweep.area.direction < 0
-        ? "左扇"
-        : "右扇",
+    side: doorLeafSide(sweep.area, leaf) === "left" ? "左扇" : "右扇",
   };
 }
 
