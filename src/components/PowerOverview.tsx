@@ -346,7 +346,7 @@ export function PowerOverview({
               disabled={!ready}
               onClick={() => onInspect(selected, false)}
             >
-              安装位
+              {device ? "安装位" : "进入机柜"}
             </button>
             {device && (
               <button

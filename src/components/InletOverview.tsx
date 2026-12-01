@@ -406,7 +406,7 @@ export function InletOverview({
                 disabled={!ready}
                 onClick={() => onInspect(selected, false)}
               >
-                安装位
+                {device ? "安装位" : "进入机柜"}
               </button>
               {device && showAirflowEntry && (
                 <button disabled={!ready} onClick={() => onAirflow(device.id)}>
@@ -428,38 +428,42 @@ export function InletOverview({
                   </button>
                 )
               )}
-              <details>
-                <summary>检视与分析</summary>
-                <div>
-                  {device && !showAirflowEntry && (
-                    <button
-                      disabled={!ready}
-                      onClick={() => onAirflow(device.id)}
-                    >
-                      机房气流
-                    </button>
-                  )}
-                  {device && (
+              {device ? (
+                <details>
+                  <summary>检视与分析</summary>
+                  <div>
+                    {!showAirflowEntry && (
+                      <button
+                        disabled={!ready}
+                        onClick={() => onAirflow(device.id)}
+                      >
+                        机房气流
+                      </button>
+                    )}
                     <button
                       disabled={!ready}
                       onClick={() => onInspect(device.id, true)}
                     >
                       查看内部
                     </button>
-                  )}
-                  <button disabled={!ready} onClick={onAnalyze}>
-                    单对象分析
-                  </button>
-                  {device && reference && device.id !== reference.id && (
-                    <button
-                      disabled={returning}
-                      onClick={() => onReference(device.id)}
-                    >
-                      替换基准
+                    <button disabled={!ready} onClick={onAnalyze}>
+                      单对象分析
                     </button>
-                  )}
-                </div>
-              </details>
+                    {reference && device.id !== reference.id && (
+                      <button
+                        disabled={returning}
+                        onClick={() => onReference(device.id)}
+                      >
+                        替换基准
+                      </button>
+                    )}
+                  </div>
+                </details>
+              ) : (
+                <button disabled={!ready} onClick={onAnalyze}>
+                  机柜分析
+                </button>
+              )}
             </div>
           )}
         </div>

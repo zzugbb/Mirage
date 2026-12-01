@@ -3730,9 +3730,6 @@
   display: grid;
   gap: 3px;
 }
-.room-space-empty p {
-  margin: 0 0 2px;
-}
 .room-space-comparison .room-space-options select {
   width: 114px;
 }

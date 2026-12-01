@@ -168,9 +168,8 @@ export function RoomSpaceComparison({
         const expanded = expandedId === id;
         const current = expanded && range?.rackId === id ? range : null;
         const hasCandidates = rack.candidates.length > 0;
-        const unknownRange = hasCandidates
-          ? null
-          : (current ?? rack.unknown[0]);
+        const options = hasCandidates ? rack.candidates : rack.unknown;
+        const inspectRange = current ?? options[0];
         return (
           <article
             key={id}
@@ -223,68 +222,43 @@ export function RoomSpaceComparison({
             </p>
             {expanded && (
               <div id={`space-${id}`} className="room-space-options">
-                {hasCandidates && current ? (
-                  <>
-                    <label>
-                      候选范围
-                      <select
-                        value={current.first}
-                        onChange={(e) => onStart(Number(e.target.value))}
-                      >
-                        {rack.candidates.map((candidate) => (
-                          <option key={candidate.first} value={candidate.first}>
-                            {spaceRangeLabel(candidate)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <small>候选内的 U 位均登记为可分配。</small>
-                    <button
-                      ref={entry}
-                      className="room-space-enter"
-                      aria-disabled={!ready || returning || undefined}
-                      onClick={() => ready && onInspect(current)}
+                {!hasCandidates && (
+                  <div className="room-space-empty">
+                    <small>最长连续可分配 {rack.longestAvailable}U</small>
+                    <small>
+                      {rack.unknownUnits
+                        ? `另有 ${rack.unknownUnits}U 配置未知，待核实。`
+                        : "本柜各 U 位的配置状态均已知。"}
+                    </small>
+                  </div>
+                )}
+                {options.length > 1 && inspectRange && (
+                  <label>
+                    {hasCandidates ? "候选范围" : "配置未知范围"}
+                    <select
+                      value={inspectRange.first}
+                      onChange={(e) => onStart(Number(e.target.value))}
                     >
-                      进柜核查 ↗
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="room-space-empty">
-                      <p>已登记范围内没有连续 {size}U 候选。</p>
-                      <small>最长连续可分配 {rack.longestAvailable}U</small>
-                      <small>
-                        {rack.unknownUnits
-                          ? `另有 ${rack.unknownUnits}U 配置未知，待核实。`
-                          : "本柜各 U 位的配置状态均已知。"}
-                      </small>
-                    </div>
-                    {unknownRange && (
-                      <>
-                        <label>
-                          配置未知范围
-                          <select
-                            value={unknownRange.first}
-                            onChange={(e) => onStart(Number(e.target.value))}
-                          >
-                            {rack.unknown.map((segment) => (
-                              <option key={segment.first} value={segment.first}>
-                                {spaceRangeLabel(segment)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          ref={entry}
-                          className="room-space-enter"
-                          aria-disabled={!ready || returning || undefined}
-                          onClick={() => ready && onInspect(unknownRange)}
-                        >
-                          进柜核对依据 ↗
-                        </button>
-                      </>
-                    )}
-                  </>
+                      {options.map((option) => (
+                        <option key={option.first} value={option.first}>
+                          {spaceRangeLabel(option)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {inspectRange && (
+                  <button
+                    ref={entry}
+                    className="room-space-enter"
+                    aria-disabled={!ready || returning || undefined}
+                    onClick={() => ready && onInspect(inspectRange)}
+                  >
+                    {hasCandidates ? "进柜核查" : "进柜核对依据"}
+                    {options.length === 1 &&
+                      ` ${spaceRangeLabel(inspectRange)}`}{" "}
+                    ↗
+                  </button>
                 )}
               </div>
             )}
