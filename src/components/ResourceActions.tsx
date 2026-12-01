@@ -210,21 +210,25 @@ export function ResourceActions({
                 {coverRaised ? "合上上盖" : "打开上盖"}
               </button>
             )}
-            <button
-              disabled={!ready || state.explosion === 1}
-              onClick={() => onDeviceStructure({ type: "explode", amount: 1 })}
-            >
-              完全展开
-            </button>
             {entity.kind === "part" && (
-              <button
-                disabled={!ready || !expanded}
-                onClick={() =>
-                  onDeviceStructure({ type: "explode", amount: 0 })
-                }
-              >
-                {restoreLabel}
-              </button>
+              <>
+                <button
+                  disabled={!ready || state.explosion === 1}
+                  onClick={() =>
+                    onDeviceStructure({ type: "explode", amount: 1 })
+                  }
+                >
+                  完全展开
+                </button>
+                <button
+                  disabled={!ready || !expanded}
+                  onClick={() =>
+                    onDeviceStructure({ type: "explode", amount: 0 })
+                  }
+                >
+                  {restoreLabel}
+                </button>
+              </>
             )}
           </StructureMenu>
         </>

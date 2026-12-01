@@ -325,11 +325,6 @@ export function CampusWorkspace({
                 <strong>
                   {child.id === scope.id ? "园区总览" : child.name}
                 </strong>
-                <small>
-                  {spaceKinds[child.kind]}
-                  {child.kind === "room" && " · 可巡检"}
-                  {child.kind === "support" && " · 布置"}
-                </small>
               </button>
               {canEnterSpace(child) && (
                 <div className="study-row-actions">
@@ -369,13 +364,10 @@ export function CampusWorkspace({
         />
         <div className="campus-stage-heading">
           <h1 id="campus-stage-title">{scope.name}</h1>
-          {sceneEntry ? (
+          {sceneEntry && (
             <span className="campus-entry-hint">
               双击{spaceKinds[sceneEntry.kind]}进入
-              {scope.kind === "building" && " · 左侧楼梯和货梯连接两层"}
             </span>
-          ) : (
-            <span>原创样板 · 米制坐标</span>
           )}
         </div>
         <div
@@ -458,13 +450,12 @@ export function CampusWorkspace({
               {floorArea.climate && (
                 <p>
                   {floorArea.climate.name}
-                  的两根圆管沿隔墙接屋面室外机。两条方风管分别送风、排风，通往西墙百叶。
+                  的双圆管接屋面外机，送、排风方管接西墙百叶。
                 </p>
               )}
               {floorArea.serviceAisle && (
                 <p>
-                  货梯经左侧通道接后走廊。进门后，经 UPS
-                  与电池柜之间到柜前和巡检台。
+                  从货梯经左侧通道、后走廊进入，沿 UPS 与电池柜间通道到巡检台。
                 </p>
               )}
             </section>
@@ -492,13 +483,11 @@ export function CampusWorkspace({
           )}
           {outdoor?.kind === "parking" && (
             <section className="campus-access">
-              <h3>车辆停放</h3>
               <p>{target.description}</p>
             </section>
           )}
           {outdoor?.kind === "backup" && (
             <section className="campus-access">
-              <h3>设施布置</h3>
               <p>{target.description}</p>
               <button
                 ref={powerToggle}
@@ -529,23 +518,16 @@ export function CampusWorkspace({
                   {outdoor?.kind === "yard" ? "装卸与维护" : "收货与通行"}
                 </h3>
                 {outdoor?.kind === "yard" ? (
-                  <>
-                    <p>车辆在旁侧装卸。搬运带沿设备门轴线接到服务路。</p>
-                    <p>场坪北侧留作维护周转。</p>
-                  </>
+                  <p>搬运带直通设备门，车辆在旁侧装卸，北侧留作维护周转。</p>
                 ) : (
                   <dl className="campus-entry-outline">
                     <div>
                       <dt>收货</dt>
-                      <dd>设备入口 → 共用收货区</dd>
+                      <dd>设备门 → 共用收货区</dd>
                     </div>
                     <div>
                       <dt>分送</dt>
-                      <dd>经公共通道，按用途送至各区</dd>
-                    </div>
-                    <div>
-                      <dt>上楼</dt>
-                      <dd>共用收货区 → 货梯 → 02 层</dd>
+                      <dd>公共通道至各区，货梯至 02 层</dd>
                     </div>
                     <div>
                       <dt>巡检</dt>

@@ -22,7 +22,7 @@ export function DeviceSampleSummary({
     >
       {quality === "valid" ? (
         <>
-          <p>当前读数 · 模拟采样 {sampledAt}</p>
+          <p>模拟采样 {sampledAt}</p>
           {lifecycle === "stopped" && temperature === null && power === 0 && (
             <p>停机 · 零功耗有效 · 无进风读数</p>
           )}

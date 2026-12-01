@@ -64,9 +64,9 @@ export function AirflowPanel({
               <button disabled={!ready} onClick={onOpenInstallation}>
                 {deviceById(route.deviceId)?.name} · 安装位 ↗
               </button>
-            ) : (
-              <strong>{device?.name ?? "机房气流"}</strong>
-            )}
+            ) : device ? (
+              <strong>{device.name}</strong>
+            ) : null}
             <select
               aria-label="气流观察范围"
               value={view ?? "all"}

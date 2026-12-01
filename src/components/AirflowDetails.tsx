@@ -63,7 +63,7 @@ export function AirflowDetails({
       ? "标出所查设备的柜前格栅与安装 U 位。"
       : view === "return"
         ? "各排热风在柜后上升，汇入机组顶部。"
-        : "机组底部经地板下送风，两列格栅向柜前送风。热风从柜后上升，回到机组顶部。";
+        : "地板下送风经两列格栅到柜前，柜后热风上升回到机组顶部。";
   const inspectTray =
     view === "return" && airflowReturnTray(route).crossings.length > 0;
   const action =

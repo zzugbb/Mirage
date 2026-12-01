@@ -643,13 +643,7 @@ export function RoomLayout({
               </div>
             )}
           </div>
-        ) : (
-          <p>
-            {scope === "ceiling"
-              ? "选择交叉处预览顶灯，核对时近看两个表面。"
-              : "选择一个位置，在三维中预览；定位才移动镜头。"}
-          </p>
-        )}
+        ) : null}
         {resultRack && (
           <section className="layout-device-results" aria-label="匹配设备">
             {results.map((device) => (
@@ -675,7 +669,7 @@ export function RoomLayout({
         >
           <summary>方向与布置边界</summary>
           <p>
-            图上横向为 X、纵向为 Z，方向固定。
+            横向 X，纵向 Z。点选预览，定位时移动镜头。
             {scope === "equipment"
               ? "细框按配置占地投影，亮边标记柜前。名称标签仅供选择，空白不代表通行净距或可用容量。"
               : scope === "fixtures"

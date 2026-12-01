@@ -3744,7 +3744,7 @@ export function ReviewScene({
                       detailsRef={temperatureTools}
                       className="temperature-tools"
                       name="temperature-tools"
-                      summary="观察与核对 · 设备 / 环境"
+                      summary="设备与环境核对"
                       onInteract={onTakeover}
                     >
                       {sliceVisible && (

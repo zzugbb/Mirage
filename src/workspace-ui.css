@@ -1432,6 +1432,10 @@
   grid-area: 2 / 1 / auto / -1;
   margin-bottom: 0;
 }
+.study-identity[data-alarmed]:not(:has(> small)) > h1 {
+  grid-area: 1 / 1;
+  margin-top: 0;
+}
 .study-identity[data-alarmed] > span {
   grid-area: 1 / 2;
 }
@@ -1622,15 +1626,6 @@
 .study-trend button {
   font-size: 11px;
   padding: 4px 6px;
-}
-.study-trend > button {
-  width: 100%;
-  text-align: left;
-  color: #b7cdd8;
-  display: flex;
-  justify-content: space-between;
-  margin-top: 8px;
-  border: 1px solid var(--study-line);
 }
 .study-configuration {
   margin: 0 var(--inspector-inline) 24px;

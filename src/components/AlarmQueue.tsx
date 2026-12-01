@@ -241,9 +241,8 @@ export function AlarmQueue({
         <details>
           <summary>判定与数据边界</summary>
           <p>
-            列表随共享模拟时间更新，仅列设备进风温度的有效活动告警。
-            {queue.unavailable}{" "}
-            台读数缺失、过期或离线，不能据此判定正常。机柜是汇总，部件是模型评估；均不重复计数。这里不执行告警确认或消除。
+            只读清单按当前模拟时刻统计设备进风告警。机柜汇总和部件评估不重复计数。
+            {queue.unavailable} 台读数缺失、过期或离线，状态无法判定。
           </p>
         </details>
       </FocusedResultList>

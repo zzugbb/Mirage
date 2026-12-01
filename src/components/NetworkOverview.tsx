@@ -120,7 +120,6 @@ export function NetworkOverview({
       }}
     >
       <header>
-        <strong>机房网络接入图</strong>
         <p>
           {all.length} 柜 · {all.reduce((n, r) => n + r.switches.length, 0)}{" "}
           台交换机 · {all.reduce((n, r) => n + r.links.length, 0)} 条配置接入
@@ -215,9 +214,7 @@ export function NetworkOverview({
             </p>
           )}
           {activeLink && !rows.some(({ link }) => link.id === activeLink) && (
-            <p role="status">
-              当前标记连接不在查找结果中；调整条件不会改动已登记配置。
-            </p>
+            <p role="status">当前标记的连接在查找结果之外。</p>
           )}
         </>
       ) : (
@@ -341,11 +338,12 @@ export function NetworkOverview({
             </p>
           ))}
         <p>
-          两侧为交换机逻辑端口，点击查看连接两端；中间为设备，点击预览安装位置。
-          查找可组合机柜、设备、控制器分支和交换机端口，如 B04 控制器 B
-          端口09。单个 U 位匹配任一端的实际安装跨度。仅展示柜内已登记的 25G
-          接入。连线不表示流向或实际布线；未采集链路状态、协商速率与流量，A/B
-          不证明上联独立或冗余保障。
+          点两侧端口查连接，点中间设备看安装位。可组合查找，如「B04 控制器 B
+          端口09」。U 位匹配两端的安装范围。
+        </p>
+        <p>
+          仅列已配置的柜内 25G
+          逻辑接入。实际布线、流向、链路状态、协商速率、流量及上联冗余均待核实。
         </p>
       </details>
     </section>

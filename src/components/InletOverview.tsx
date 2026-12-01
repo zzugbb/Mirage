@@ -265,7 +265,7 @@ export function InletOverview({
         <details className="inlet-reading-notes">
           <summary>进风读数依据</summary>
           <p>
-            设备进风为模拟读数。只对有效值排名；过期、离线和缺失置后。柜卡的最高值和覆盖数取整柜有效输入，切片参数与查找不改变柜卡口径。
+            进风取模拟读数，只对有效值排名。过期、离线、缺失置后。柜卡始终统计整柜，独立于切片和查找。
           </p>
         </details>
         <div className="inlet-list-heading">

@@ -65,7 +65,6 @@ export function EnvironmentDetails({
   comparisonOpen,
   onComparisonToggle,
   onSeek,
-  onAnalyze,
   onPreview,
   onLocate,
   onAnalyzePair,
@@ -77,7 +76,6 @@ export function EnvironmentDetails({
   comparisonOpen: boolean;
   onComparisonToggle: (value: boolean) => void;
   onSeek: (time: number) => void;
-  onAnalyze: () => void;
   onPreview: (id: string) => void;
   onLocate: (id: string) => void;
   onAnalyzePair: (id: string) => void;
@@ -166,11 +164,6 @@ export function EnvironmentDetails({
             time={time}
           />
         </div>
-      )}
-      {!analysis && (
-        <button className="environment-analysis-link" onClick={onAnalyze}>
-          回看温湿度与露点 →
-        </button>
       )}
       {mountAction}
       {analysis && (

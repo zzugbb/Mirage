@@ -331,10 +331,7 @@ export function RackInstallation({
             </div>
           </>
         ) : (
-          <small>
-            选择设备后可查看详情或定位。
-            <br />↑ ↓ 切换焦点 · Enter 选择
-          </small>
+          <small>↑ ↓ 切换设备 · Enter 选择</small>
         )}
       </footer>
     </section>

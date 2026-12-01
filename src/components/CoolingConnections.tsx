@@ -77,43 +77,40 @@ export function CoolingConnections({
       {source ? (
         range
       ) : rack ? (
-        <>
-          <p className="cooling-boundary">按安装位置预览设备进风。</p>
-          <div className="cooling-range-list">
-            {ids.map((id) => {
-              const reading = readings.get(id),
-                d = deviceById(id)!,
-                units = modelForDevice(id).units;
-              const valid =
-                reading?.quality === "valid" && reading.temperature !== null;
-              return (
-                <div key={id} className="cooling-range-row">
-                  <button
-                    onClick={() => onSelect(id)}
-                    aria-label={`预览 ${d.name}进风`}
-                  >
-                    <strong>{d.name}</strong>
-                    <small>
-                      U{d.startUnit}
-                      {units > 1 ? `–${d.startUnit + units - 1}` : ""} ·{" "}
-                      {reading ? lifecycleNames[reading.lifecycle] : "未定义"}
-                    </small>
-                  </button>
-                  <span>
-                    {valid
-                      ? `${reading.temperature!.toFixed(1)} °C`
-                      : reading?.quality === "valid"
-                        ? reading.lifecycle === "stopped"
-                          ? "停机 · 无进风值"
-                          : "无有效进风"
-                        : qualityNames[reading?.quality ?? "missing"]}
-                    {reading?.alarm ? " · 告警" : ""}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </>
+        <div className="cooling-range-list">
+          {ids.map((id) => {
+            const reading = readings.get(id),
+              d = deviceById(id)!,
+              units = modelForDevice(id).units;
+            const valid =
+              reading?.quality === "valid" && reading.temperature !== null;
+            return (
+              <div key={id} className="cooling-range-row">
+                <button
+                  onClick={() => onSelect(id)}
+                  aria-label={`预览 ${d.name}进风`}
+                >
+                  <strong>{d.name}</strong>
+                  <small>
+                    U{d.startUnit}
+                    {units > 1 ? `–${d.startUnit + units - 1}` : ""} ·{" "}
+                    {reading ? lifecycleNames[reading.lifecycle] : "未定义"}
+                  </small>
+                </button>
+                <span>
+                  {valid
+                    ? `${reading.temperature!.toFixed(1)} °C`
+                    : reading?.quality === "valid"
+                      ? reading.lifecycle === "stopped"
+                        ? "停机 · 无进风值"
+                        : "无有效进风"
+                      : qualityNames[reading?.quality ?? "missing"]}
+                  {reading?.alarm ? " · 告警" : ""}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       ) : device ? (
         <p>
           {rackForDevice(device.id).name} / {device.name}
@@ -122,13 +119,11 @@ export function CoolingConnections({
       <details className="cooling-path-boundary">
         <summary>路径与数据边界</summary>
         <ol>
-          <li>制冷单元逻辑送风端点</li>
-          <li>目标柜所在排的柜前地板格栅</li>
-          <li>关联设备前部进风 → 柜后出风假设</li>
-          <li>上方回风 → 制冷单元逻辑入口</li>
+          <li>机组底部 → 架空地板 → 各排柜前格栅</li>
+          <li>设备前进后出 → 上部开放回风 → 机组顶部</li>
         </ol>
         <p>
-          配置关联不表示独占覆盖或已校核制冷量。同向双排布置，尚无架空地板风腔或封闭冷热通道。逻辑端点不是已识别的真实风口；不提供送/回风温度、风量、制冷功率或设施告警。部件温度不作为新的进风测点。
+          两排共用送风层，箭头表示配置方向。进风取设备模拟读数。机组风量、送回风温度、功率和制冷量未实测，机组告警未接入。
         </p>
       </details>
       {!source && !active && (

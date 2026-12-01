@@ -6879,9 +6879,12 @@ export function Workspace() {
     roomSearchOrigin && roomSearchOrigin.id === roomSearchOrigin.rackId;
   if (roomListReturn && !fromRackRow) taskReturns.push(roomListReturn);
   if (state.level === "device" && rackDeviceVisit?.id === state.deviceId) {
+    const listName = rackDeviceVisit.view === "list" ? "柜内列表" : "安装图";
+    const destination = `${listName} · ${deviceById(rackDeviceVisit.id)!.name}`;
     taskReturns.push({
-      group: rackDeviceVisit.view === "list" ? "柜内列表往返" : "安装图往返",
-      label: `← 返回${rackDeviceVisit.view === "list" ? "柜内列表" : "安装图"} · ${deviceById(rackDeviceVisit.id)!.name}`,
+      group: `${listName}往返`,
+      label: `← 返回${destination}`,
+      caption: `← ${destination}`,
       disabled: rackDeviceVisit.returning,
       escapeReturns: true,
       onReturn: returnRackDevice,
@@ -7025,6 +7028,11 @@ export function Workspace() {
           ] as const
         ).filter(([available]) => available)
       : [];
+  const roomTopicActions = roomTopicLinks.map(([, view, label]) => (
+    <button key={view} disabled={!ready} onClick={() => openRoomTopic(view)}>
+      {label} ↗
+    </button>
+  ));
   const showRackCapacity =
     state.level === "room" &&
     workspaceEntry.id === "overview" &&
@@ -9704,11 +9712,16 @@ export function Workspace() {
                   undefined
                 }
               >
-                <small>
-                  {selected === "room-01" && layer === "overview"
-                    ? `${room.lifecycleCounts.running} 台运行 · ${room.count} 台登记`
-                    : resource?.location}
-                </small>
+                {selected === "room-01" ? (
+                  layer === "overview" && (
+                    <small>
+                      {room.lifecycleCounts.running} 台运行 · {room.count}{" "}
+                      台登记
+                    </small>
+                  )
+                ) : (
+                  <small>{resource?.location}</small>
+                )}
                 <h1 tabIndex={-1}>{resource?.name ?? entity.name}</h1>
                 <span
                   style={{
@@ -9751,21 +9764,13 @@ export function Workspace() {
                     核对柜内容量 ↗
                   </button>
                 )}
-                {roomTopicLinks.length > 0 && (
+                {roomTopicLinks.length > 1 ? (
                   <details>
                     <summary>相关核对</summary>
-                    <div>
-                      {roomTopicLinks.map(([, view, label]) => (
-                        <button
-                          key={view}
-                          disabled={!ready}
-                          onClick={() => openRoomTopic(view)}
-                        >
-                          {label} ↗
-                        </button>
-                      ))}
-                    </div>
+                    <div>{roomTopicActions}</div>
                   </details>
+                ) : (
+                  roomTopicActions
                 )}
               </div>
             )}
@@ -11113,7 +11118,6 @@ export function Workspace() {
                     time={state.time}
                     analysis
                     onSeek={(time) => dispatch({ type: "seek", time })}
-                    onAnalyze={analyze}
                     onPreview={pick}
                     onLocate={focus}
                   />
@@ -11362,7 +11366,6 @@ export function Workspace() {
                     fixture={fixture}
                     time={state.time}
                     onSeek={(time) => dispatch({ type: "seek", time })}
-                    onAnalyze={analyze}
                     onPreview={pick}
                     onLocate={focus}
                     mountAction={
@@ -11690,9 +11693,6 @@ export function Workspace() {
                         time={state.time}
                         compact
                       />
-                      <button onClick={analyze}>
-                        对照冷却输入与温度响应 <span>↗</span>
-                      </button>
                     </section>
                     {renderSourceInspector(false)}
                     <CoolingConnections
@@ -11881,11 +11881,6 @@ export function Workspace() {
                         time={state.time}
                         compact
                       />
-                      {!(showAlarmActions && !component) && (
-                        <button onClick={analyze}>
-                          分析曲线与事件 <span>↗</span>
-                        </button>
-                      )}
                     </section>
                     {state.level === "device" &&
                       !activePair &&
@@ -12162,12 +12157,12 @@ export function Workspace() {
                           按本柜安装配置封闭未安装位置，不代表可分配容量或实测气密性。
                         </p>
                         <p>
-                          双扇冲孔后门、顶部刷条进线口与 PDU
-                          侧壁支架为结构示意。
-                          后门可对开展示，独立于前门；姿态不代表真实门状态或远程控制。供电观察保留手动打开的门板，后立柱仍按观察剖切。进线口未配置施工线缆，不据此推断散热或布线能力。
+                          前后门独立开合，仅模拟姿态。供电视图剖开后立柱，保留手动门位。
+                          顶部进线口和 PDU
+                          支架按配置示意，施工线缆、散热及布线能力待核实。
                         </p>
                         <p>
-                          安装简模的后侧电源、接口区与通风格栅用于辨认配置；只选择整台设备，不对应真实物理端口、开孔率或风量。进入设备后按需加载详细模型，交换机与存储展开后仍为内部配置示意。
+                          柜内按整机选取，机后接口与格栅仅示位置。交换机和存储的内部结构按配置展示。
                         </p>
                       </>
                     )}
@@ -12185,20 +12180,20 @@ export function Workspace() {
                             </div>
                           ))}
                         </dl>
-                        <p>
-                          尺寸为进深 ×
-                          宽度的预留示意，不是实测净距或工程校核。机房总览中可从“核对维护范围”查看地面轮廓。
-                        </p>
+                        <p>维护预留按进深 × 宽度标注，现场净距待实测。</p>
                       </>
                     )}
                     <p>{reading?.source}</p>
                     {coolingFacility && (
                       <p>
-                        冷却输入来自确定性演示；关联进风是设备模拟读数，不是制冷单元送/回风温度，也不提供设施功率、风量、制冷量或控制能力。
+                        冷却输入为模拟量。进风取关联设备读数，机组送回风温度、功率、风量及制冷量均未采集。
                       </p>
                     )}
                     <p>
-                      当前数据为确定性模拟。空缺不按零值计算；部件读数为模型推导。
+                      {component
+                        ? "部件读数由模型推导。"
+                        : "运行读数来自模拟。"}
+                      缺失值留空。
                     </p>
                   </details>
                 )}

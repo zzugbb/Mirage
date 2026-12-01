@@ -52,9 +52,8 @@
   background: #263f4a;
 }
 .campus-resource-row .campus-resource {
-  display: grid;
-  gap: 4px;
-  padding: 11px;
+  min-height: 44px;
+  padding: 10px 11px;
   text-align: start;
   background: transparent;
 }
@@ -67,7 +66,6 @@
 .campus-resource-row .study-row-actions {
   margin: 5px 8px 0 0;
 }
-.campus-resource small,
 .campus-inspector-body p,
 .campus-scope-readings small {
   color: #a4b9c6;

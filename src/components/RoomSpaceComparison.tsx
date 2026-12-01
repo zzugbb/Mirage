@@ -92,7 +92,6 @@ export function RoomSpaceComparison({
       }}
     >
       <header>
-        <strong>U 位容量核对</strong>
         <p className="rack-space-note">{capacitySource} · 只读</p>
       </header>
       <div className="study-search capacity-search">
