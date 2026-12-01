@@ -981,7 +981,7 @@ export function CampusScene({
           aria-pressed={activePreset === "overview"}
           onClick={() => runtime.current?.show("overview")}
         >
-          全景
+          {scope.kind === "building" ? "半剖" : "全景"}
         </button>
         <button
           aria-pressed={activePreset === "top"}
