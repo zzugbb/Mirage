@@ -30,7 +30,7 @@ test("A02 与 B03 的实际支路核对同一制冷柜的送回风和排水标�
       [link.supplyHeight, link.returnHeight, link.socketHeight].map((height) =>
         height.toFixed(3),
       ),
-      ["0.300", "1.750", "0.540"],
+      ["0.045", "1.945", "0.540"],
     );
   }
 });

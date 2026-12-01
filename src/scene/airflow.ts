@@ -4,9 +4,18 @@ import * as THREE from "three";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { airflowSettings, flowPoint } from "../airflow.ts";
+import {
+  airflowSettings,
+  flowPoint,
+  roomAirArrows,
+  plenumArrows,
+} from "../airflow.ts";
 import type { AirflowSnapshot, FlowKind, FlowPoint } from "../airflow.ts";
-import { airflowStageEmphasis, showAirflowEndpoint } from "../airflow-stage.ts";
+import {
+  airflowStageEmphasis,
+  isRoomAirflowView,
+  showAirflowEndpoint,
+} from "../airflow-stage.ts";
 import type { AirflowView } from "../airflow-view.ts";
 import { sliceRackRows } from "../temperature-slice.ts";
 import { airflowReturnTray } from "../airflow-return-tray.ts";
@@ -56,6 +65,23 @@ export class AirflowGeometry {
   sphere = new THREE.SphereGeometry(0.055, 8, 6);
   ribbon = new THREE.CylinderGeometry(1, 1, 1, 6);
   endpointGeometry = new THREE.TorusGeometry(0.1, 0.018, 6, 20);
+  roomArrows = new THREE.Group();
+  private roomArrowMaterials = {
+    supply: new THREE.MeshBasicMaterial({
+      color: "#56c5e4",
+      toneMapped: false,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    }),
+    return: new THREE.MeshBasicMaterial({
+      color: "#e5b481",
+      toneMapped: false,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    }),
+  };
   endpoints = new THREE.InstancedMesh(
     this.endpointGeometry,
     new THREE.MeshBasicMaterial({
@@ -155,7 +181,29 @@ export class AirflowGeometry {
     this.terminalRulers.raycast = () => {};
     // 尺线呈现配置投影，置于柜体外观上方。柜面虚线仍按场景深度遮挡。
     this.terminalRulers.renderOrder = 50;
+    for (const { kind, from, to } of [...roomAirArrows, ...plenumArrows]) {
+      const material = this.roomArrowMaterials[kind];
+      const direction = new THREE.Vector3()
+        .fromArray(to)
+        .sub(new THREE.Vector3().fromArray(from));
+      const length = direction.length();
+      const arrow = new THREE.Group();
+      arrow.userData.kind = kind;
+      arrow.userData.plenum = from[1] < 0;
+      arrow.position.fromArray(from);
+      arrow.quaternion.setFromUnitVectors(this.up, direction.normalize());
+      const shaft = new THREE.Mesh(this.ribbon, material);
+      shaft.scale.set(0.022, length - 0.11, 0.022);
+      shaft.position.y = (length - 0.11) / 2;
+      const head = new THREE.Mesh(this.cone, material);
+      head.scale.set(1.21, 0.84, 1.21);
+      head.position.y = length - 0.08;
+      shaft.raycast = head.raycast = () => {};
+      arrow.add(shaft, head);
+      this.roomArrows.add(arrow);
+    }
     this.root.add(
+      this.roomArrows,
       this.endpoints,
       this.floorFrames,
       this.deviceFrames,
@@ -176,12 +224,25 @@ export class AirflowGeometry {
     this.enabled = !!snapshot?.routes.length;
     this.root.visible = this.enabled;
     const faceView = view === "terminal-face";
-    this.floorFrames.visible =
-      this.deviceFrames.visible =
-      this.faceArrows.visible =
-        !faceView;
-    for (const { band, arrows, sparks } of this.batches) {
-      band.visible = arrows.visible = sparks.visible = !faceView;
+    const roomView = isRoomAirflowView(view);
+    this.roomArrows.visible = roomView;
+    for (const arrow of this.roomArrows.children) {
+      arrow.visible = arrow.userData.plenum
+        ? view === "supply"
+        : (view !== "supply" && view !== "return") ||
+          arrow.userData.kind === view;
+    }
+    this.endpoints.visible = !roomView && view !== "intake";
+    this.roomArrowMaterials.supply.opacity =
+      0.6 + (snapshot?.coolingCapacity ?? 0) * 0.002;
+    this.floorFrames.visible = view === "intake";
+    this.deviceFrames.visible = this.faceArrows.visible = view === "intake";
+    for (const { kind, band, arrows, sparks } of this.batches) {
+      band.visible =
+        arrows.visible =
+        sparks.visible =
+          view === "return-tray" && kind === "return";
+      if (!sparks.visible) sparks.count = 0;
     }
     const route = snapshot?.routes[0];
     for (const stage of measureViews) {
@@ -314,9 +375,9 @@ export class AirflowGeometry {
         this.faceArrows.setColorAt(faceArrowIndex++, faceColor);
       }
       for (const endpoint of route.endpoints) {
-        if (endpoint.kind === "floor" || endpoint.kind === "intake") continue;
         if (
-          (faceView || endpoint.kind === "receiver") &&
+          endpoint.kind === "floor" ||
+          endpoint.kind === "intake" ||
           !showAirflowEndpoint(view, endpoint.kind)
         )
           continue;
@@ -324,6 +385,8 @@ export class AirflowGeometry {
         this.transform.position.fromArray(endpoint.point);
         this.transform.scale.setScalar(faceView ? 0.24 : 1);
         this.transform.rotation.set(0, 0, 0);
+        if (endpoint.kind === "supply" || endpoint.kind === "receiver")
+          this.transform.rotation.x = -Math.PI / 2;
         this.transform.updateMatrix();
         this.endpoints.setMatrixAt(endpointIndex, this.transform.matrix);
         this.endpoints.setColorAt(
@@ -439,9 +502,9 @@ export class AirflowGeometry {
   }
   animate(time: number, reducedMotion = false, roomReady = true) {
     this.root.visible = this.enabled && roomReady;
-    if (!this.root.visible || this.view === "terminal-face") return;
+    if (!this.root.visible || this.view !== "return-tray") return;
     for (const batch of this.batches) {
-      batch.sparks.visible = !reducedMotion;
+      batch.sparks.visible = batch.kind === "return" && !reducedMotion;
       let count = 0;
       for (const path of batch.paths) {
         if (
@@ -485,6 +548,8 @@ export class AirflowGeometry {
       lines.geometry.dispose();
       lines.material.dispose();
     }
+    for (const material of Object.values(this.roomArrowMaterials))
+      material.dispose();
     this.cone.dispose();
     this.sphere.dispose();
     this.ribbon.dispose();

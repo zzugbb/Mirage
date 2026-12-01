@@ -75,7 +75,8 @@ export function MaintenanceAisles({
           >
             <strong>
               {aisle.front.rackName.split(" ")[0]} 柜前 ·{" "}
-              {aisle.rear.rackName.split(" ")[0]} 柜后{" "}
+              {aisle.rear.rackName.split(" ")[0]}{" "}
+              {aisle.rear.kind === "front" ? "柜前" : "柜后"}{" "}
               <span aria-hidden="true">↗</span>
             </strong>
             <small>

@@ -14,6 +14,7 @@ import {
 } from "../campus-layout";
 import type { SpatialReading } from "../spatial";
 import { CampusScene, type CampusCamera } from "./CampusScene";
+import { coolingRejection, refrigerantLines } from "../cooling-rejection";
 
 const spaceKinds = {
   campus: "园区",
@@ -462,37 +463,49 @@ export function CampusWorkspace({
               )}
             </section>
           )}
-          {outdoor && outdoor.kind !== "yard" && (
+          {outdoor?.kind === "heat" && (
+            <section className="campus-access" aria-label="制冷剂回路">
+              <h3>{coolingRejection.condenser}</h3>
+              <p>双管沿西墙敷设，连接 01 号机房精密空调。</p>
+              <ul className="campus-cooling-key">
+                {refrigerantLines.map(({ id, name, color }) => (
+                  <li key={id}>
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: color }}
+                    />
+                    {name} ·{" "}
+                    {id === "discharge" ? "室内 → 室外" : "室外 → 室内"}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {outdoor?.kind === "backup" && (
             <section className="campus-access">
               <h3>设施布置</h3>
               <p>{target.description}</p>
-              {outdoor.kind === "backup" ? (
-                <>
-                  <button
-                    ref={powerToggle}
-                    type="button"
-                    className="campus-relation-toggle"
-                    aria-expanded={showPowerRoute}
-                    aria-controls="campus-backup-connection"
-                    onClick={() => setShowPowerRoute((visible) => !visible)}
-                  >
-                    {showPowerRoute ? "隐藏地下接入" : "显示地下接入"}
-                  </button>
-                  <div
-                    id="campus-backup-connection"
-                    className="campus-relation-explanation"
-                    hidden={!showPowerRoute}
-                  >
-                    <p>
-                      线路从备用电源箱出发，经地下管沟跨服务路，接到 A
-                      栋外墙的配电接线盒。
-                    </p>
-                    <p>楼内经供配电区送往机房。{outdoor.status}</p>
-                  </div>
-                </>
-              ) : (
-                <p>{outdoor.status}</p>
-              )}
+              <button
+                ref={powerToggle}
+                type="button"
+                className="campus-relation-toggle"
+                aria-expanded={showPowerRoute}
+                aria-controls="campus-backup-connection"
+                onClick={() => setShowPowerRoute((visible) => !visible)}
+              >
+                {showPowerRoute ? "隐藏地下接入" : "显示地下接入"}
+              </button>
+              <div
+                id="campus-backup-connection"
+                className="campus-relation-explanation"
+                hidden={!showPowerRoute}
+              >
+                <p>
+                  线路从备用电源箱出发，经地下管沟跨服务路，接到 A
+                  栋外墙的配电接线盒。
+                </p>
+                <p>楼内经供配电区送往机房。{outdoor.status}</p>
+              </div>
             </section>
           )}
           {equipmentAccess &&
@@ -557,19 +570,28 @@ export function CampusWorkspace({
               <dl>
                 {sitePlan && (
                   <>
-                    <div>
-                      <dt>东侧服务路</dt>
-                      <dd>{sitePlan.serviceRoad.width.toFixed(2)} m</dd>
-                    </div>
-                    <div>
-                      <dt>{outdoor ? "区域道口" : "园区主路"}</dt>
-                      <dd>
-                        {(
-                          outdoor?.access.depth ?? sitePlan.mainRoad.depth
-                        ).toFixed(2)}{" "}
-                        m
-                      </dd>
-                    </div>
+                    {outdoor?.kind === "heat" ? (
+                      <div>
+                        <dt>检修步道宽度</dt>
+                        <dd>{outdoor.access.width.toFixed(2)} m</dd>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <dt>东侧服务路</dt>
+                          <dd>{sitePlan.serviceRoad.width.toFixed(2)} m</dd>
+                        </div>
+                        <div>
+                          <dt>{outdoor ? "区域道口" : "园区主路"}</dt>
+                          <dd>
+                            {(
+                              outdoor?.access.depth ?? sitePlan.mainRoad.depth
+                            ).toFixed(2)}{" "}
+                            m
+                          </dd>
+                        </div>
+                      </>
+                    )}
                     {outdoor?.kind === "backup" && (
                       <div>
                         <dt>箱体侧检修宽度</dt>

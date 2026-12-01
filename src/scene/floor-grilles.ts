@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { floorGrilles, floorGrilleSettings as s } from "../floor-grilles.ts";
 
-/** 齐平面框、横条与浅凹背衬；只表现格栅外观，不模拟地下风腔。 */
+/** 保留敞开的格栅。间隙中的不可见定位面只用于长名单和画布拾取。 */
 export function createFloorGrilles() {
   const root = new THREE.Group();
   root.name = "floor-grilles";
@@ -48,6 +48,9 @@ export function createFloorGrilles() {
     floorGrilles.length,
     0.05,
   );
+  backs.material.colorWrite = false;
+  backs.material.depthWrite = false;
+  backs.castShadow = backs.receiveShadow = false;
   const transform = new THREE.Object3D();
   const place = (
     mesh: THREE.InstancedMesh,

@@ -10,7 +10,7 @@
       "source": "本项目独立设计并自主参数化制作的机房、混合设备配置与补充部件；通用结构示意，不对应真实现场。",
       "license": "CC-BY-NC-4.0",
       "licenseFile": "LICENSES/CC-BY-NC-4.0.txt",
-      "sha256": "15732174992f7143a817bb2be942e9323d4d9e4e7989608d0a55ff725ef71cbe",
+      "sha256": "3f2d6f645b666aac72c3ae02dfe8b0180c2016def35c3ff083c6de79910964f4",
       "publicationApproved": true
     },
     {
@@ -25,14 +25,14 @@
       "publicationApproved": true
     },
     {
-      "id": "mirage-cooling-unit-v1",
+      "id": "mirage-downflow-cooling-unit-v2",
       "path": "assets/public/models/cooling-unit.glb",
       "kind": "model",
-      "rightsHolder": "原创模型贡献者（维护者确认授权）",
-      "source": "维护者授权纳入本项目的原创贡献模型；已清理导出元数据，移除品牌与标签贴图。",
+      "rightsHolder": "Mirage 项目原创",
+      "source": "按样板底部送风、顶部回风配置生成的原创精密空调外观。",
       "license": "CC-BY-NC-4.0",
       "licenseFile": "LICENSES/CC-BY-NC-4.0.txt",
-      "sha256": "5010413c01b82d265378d952c97d94bbb2d48b477c6d99ff98eac049ef501b5c",
+      "sha256": "dbce5a3b55b2a34708cd4adce4677d612af19e4cde83c91582858b657208759b",
       "publicationApproved": true
     },
     {

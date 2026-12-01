@@ -11,6 +11,13 @@ import {
   type SpacePoint,
 } from "../campus-layout.ts";
 import { createCampusTrees } from "./campus-trees.ts";
+import { createCoolingCabinet } from "./cooling-cabinet.ts";
+import { coolingAirUnit } from "../cooling-air-unit.ts";
+import {
+  campusRefrigerantRun,
+  refrigerantLines,
+} from "../cooling-rejection.ts";
+import { refrigerantPipe } from "./refrigerant-pipe.ts";
 import { buildCampusVan } from "./campus-van.ts";
 import { floorGrilleRows, floorGrilleSettings } from "../floor-grilles.ts";
 import { entranceFixture, entranceOpening } from "../entrance.ts";
@@ -1269,6 +1276,7 @@ function siteRoads(
   for (const side of [-1, 1]) {
     const x = serviceRoad.center[0] + (side * serviceRoad.width) / 2;
     const openings = zones
+      .filter(({ kind }) => kind !== "heat")
       .map(({ access }) => access)
       .filter(
         ({ center }) => Math.sign(center[0] - serviceRoad.center[0]) === side,
@@ -1349,11 +1357,9 @@ function equipmentLouvers(
 
 function coolingHousing(
   group: THREE.Group,
-  centerZ: number,
   labelObstacles: CampusLabelObstacle[],
 ) {
   const casework = new THREE.Group();
-  casework.position.set(-0.6, 0, centerZ);
   group.add(casework);
   const coating = { roughness: 0.72, metalness: 0.12 };
   const panel = "#a2aea9";
@@ -1628,6 +1634,64 @@ function backupPowerConnection(
   return route;
 }
 
+function addCampusCoolingConnection(plan: THREE.Group) {
+  const arrows = new THREE.Group();
+  arrows.name = "room-01-heat-rejection";
+  const arrowHead = new THREE.ConeGeometry(0.08, 0.23, 12);
+  for (const { id, offset, radius, color } of refrigerantLines) {
+    const { outside } = campusRefrigerantRun(offset);
+    const pipe = refrigerantPipe(
+      `campus-refrigerant-${id}`,
+      outside,
+      radius,
+      color,
+    );
+    pipe.material.emissive.set(color);
+    pipe.material.emissiveIntensity = 0.26;
+    plan.add(pipe);
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      toneMapped: false,
+      transparent: true,
+    });
+    const markDirection = (
+      from: SpacePoint,
+      to: SpacePoint,
+      fraction: number,
+    ) => {
+      const start = new THREE.Vector3(...from),
+        end = new THREE.Vector3(...to);
+      const direction = end.clone().sub(start).normalize();
+      if (id === "liquid") direction.negate();
+      const marker = new THREE.Mesh(arrowHead, material);
+      marker.name = `refrigerant-direction-${id}`;
+      marker.raycast = () => {};
+      marker.position.copy(start).lerp(end, fraction);
+      marker.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        direction,
+      );
+      arrows.add(marker);
+    };
+    markDirection(outside[1], outside[2], id === "discharge" ? 0.36 : 0.6);
+    markDirection(outside[3], outside[4], id === "discharge" ? 0.63 : 0.37);
+
+    const [wallX, wallY, wallZ] = outside[0];
+    box(plan, [0.16, 0.15, 0.13], [wallX + 0.07, wallY, wallZ], "#7e8988");
+    const [dropX] = outside[1];
+    for (const y of [1.22, 2.34]) {
+      const length = wallX + 0.05 - dropX;
+      box(
+        plan,
+        [length, 0.038, 0.1],
+        [dropX + length / 2, y, wallZ],
+        "#68726f",
+      );
+    }
+  }
+  plan.add(arrows);
+}
+
 function yardTransitCrate(
   group: THREE.Group,
   x: number,
@@ -1679,13 +1743,15 @@ function outdoorEquipment(
   labelObstacles: CampusLabelObstacle[],
 ) {
   if (zone.kind === "heat") {
-    for (const z of [-2.4, 2.4]) {
-      contactShadow(group, shadow, 4.55, 3.65, [-0.51, 0.024, z + 0.12]);
-      labelObstacles.push(
-        outdoorPlinth(group, [3.9, 0.12, 2.9], [-0.6, 0.08, z]),
-      );
-      coolingHousing(group, z, labelObstacles);
-    }
+    const equipment = new THREE.Group();
+    equipment.name = "room-01-outdoor-condenser";
+    equipment.rotation.y = Math.PI;
+    group.add(equipment);
+    contactShadow(equipment, shadow, 4.55, 3.65, [0.09, 0.024, 0.12]);
+    labelObstacles.push(
+      outdoorPlinth(equipment, [3.9, 0.12, 2.9], [0, 0.08, 0]),
+    );
+    coolingHousing(equipment, labelObstacles);
   } else if (zone.kind === "backup") {
     const equipment = new THREE.Group();
     equipment.name = "backup-power-equipment";
@@ -4028,6 +4094,7 @@ export function createCampusGeometry(
   if (sitePlan) {
     siteRoads(plan, sitePlan);
     powerRoute = backupPowerConnection(plan, sitePlan.backup);
+    addCampusCoolingConnection(plan);
     siteLandscape(plan);
     for (const zone of sitePlan.zones) {
       const apron = siteSurface(
@@ -4038,15 +4105,19 @@ export function createCampusGeometry(
         outdoorPaving,
         pavingThickness,
       );
-      const downhill = Math.sign(
-        sitePlan.serviceRoad.center[0] - zone.access.center[0],
-      );
+      const alongZ = zone.kind === "heat";
+      const downhill = alongZ
+        ? 1
+        : Math.sign(sitePlan.serviceRoad.center[0] - zone.access.center[0]);
       const vertices = apron.geometry.getAttribute("position");
       for (let i = 0; i < vertices.count; i++)
         vertices.setY(
           i,
           vertices.getY(i) -
-            (downhill * yardLevel * vertices.getX(i)) / zone.access.width,
+            (downhill *
+              yardLevel *
+              (alongZ ? vertices.getZ(i) : vertices.getX(i))) /
+              (alongZ ? zone.access.depth : zone.access.width),
         );
       apron.geometry.computeVertexNormals();
       siteAccess.set(zone.id, apron);
@@ -4276,6 +4347,19 @@ export function createCampusGeometry(
       );
       pick.name = "floor-room-finish";
       floorSurfaceUV(pick);
+      if (room) {
+        const cabinet = createCoolingCabinet(false);
+        cabinet.position.fromArray(coolingAirUnit.position);
+        group.add(cabinet);
+        const offset = new THREE.Vector3(...coolingAirUnit.position);
+        const half = new THREE.Vector3(...coolingAirUnit.size).multiplyScalar(
+          0.5,
+        );
+        labelObstacles.push({
+          frame: group,
+          bounds: new THREE.Box3(offset.clone().sub(half), offset.add(half)),
+        });
+      }
       const cutWall = (
         width: number,
         depth: number,
@@ -4464,7 +4548,7 @@ export function createCampusGeometry(
         });
         floorServiceAisle(group, pick, area, inspectionShelf);
         for (const item of equipment) {
-          const { kind, width, height, depth, center, name } = item;
+          const { kind, width, height, depth, center, name, facing } = item;
           if (kind === "tools" || kind === "cart") {
             contactShadow(group, shadow, width + 0.19, depth + 0.24, [
               center[0] + 0.03,
@@ -4527,17 +4611,17 @@ export function createCampusGeometry(
                   kind === "staging",
                 ),
               );
-            else
+            else if (kind === "rack") {
+              const cabinet = new THREE.Group();
+              cabinet.position.set(x, 0, z);
+              if (facing === -1) cabinet.rotation.y = Math.PI;
+              group.add(cabinet);
               labelObstacles.push(
-                floorCabinet(
-                  group,
-                  kind,
-                  x,
-                  z,
-                  kind === "rack" ? pitch : pitch - 0.07,
-                  depth,
-                  height,
-                ),
+                floorCabinet(cabinet, kind, 0, 0, pitch, depth, height),
+              );
+            } else
+              labelObstacles.push(
+                floorCabinet(group, kind, x, z, pitch - 0.07, depth, height),
               );
           }
         }

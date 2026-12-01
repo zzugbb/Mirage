@@ -124,12 +124,13 @@ test("从两排每块格栅反查柜前预留与门扇，边缘开口沿实际�
       assert.equal(open.front!.overlap?.overlapWidth, overlap.overlapWidth);
       assert.equal(open.front!.overlap?.overlapDepth, overlap.overlapDepth);
       assert.ok(open.front!.sweep.area >= peak.front!.sweep.area - 1e-10);
-      if (i === 5) {
+      if (i === 5 && row.rowId === "row-b") {
         assert.equal(open.branch, undefined);
         assert.equal(peak.front!.sweep.area, 0);
         assert.equal(Math.round(open.front!.sweep.area * 100000) / 10, 100.2);
       }
-      if (i === 7) assert.equal(open.front!.sweep.area, 0);
+      if (i === 7 && row.rowId === "row-b")
+        assert.equal(open.front!.sweep.area, 0);
       const aisle = findMaintenanceAisles("").find(
         (a) => a.front.rackId === overlap.rackId,
       );

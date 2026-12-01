@@ -25,7 +25,11 @@ test("切片代表位置对应实际机柜正面和U位，不使用部件表面�
   for (const point of inputs) {
     assert.equal(point.position[0], rackForDevice(point.id).position[0]);
     assert.equal(point.position[1], deviceHeight(point.id));
-    assert.ok(point.position[2] > rackForDevice(point.id).position[2] + 0.55);
+    assert.ok(
+      (point.position[2] - rackForDevice(point.id).position[2]) *
+        rackForDevice(point.id).facing >
+        0.55,
+    );
     assert.equal(
       point.temperature,
       readings.get(point.id)!.quality === "valid"
@@ -175,7 +179,10 @@ test("垂直切片绑定明确机柜排，按真实前后位置与高度取样�
     const slice = verticalTemperatureSlice(readings, row.id, 0.08);
     assert.equal(slice.orientation, "vertical");
     assert.equal(slice.height, null);
-    assert.equal(slice.frame.origin[2], members[0].position[2] + 0.55 + 0.08);
+    assert.equal(
+      slice.frame.origin[2],
+      members[0].position[2] + (0.55 + 0.08) * members[0].facing,
+    );
     const lower = slicePoint(slice.frame, 0, 0),
       upper = slicePoint(slice.frame, 1, 1);
     assert.equal(lower[1], 0.2);

@@ -75,6 +75,7 @@ test("两排八柜双向核对使用同一配置，端点落在实际横档底�
       );
       const roof = createRackRoof();
       roof.position.add(new THREE.Vector3(...rack.position));
+      if (rack.facing === -1) roof.rotation.y = Math.PI;
       roof.updateMatrixWorld(true);
       const slabs = roof.children.filter(
         (object) => object.name === "roof-plate",
@@ -186,17 +187,15 @@ test("八柜的两处进线口落在各自孔边，投影从同一 X 截面的�
     buildCableTray(tray);
     tray.updateMatrixWorld(true);
     const ladder = tray.getObjectByName("tray-ladder") as THREE.InstancedMesh;
-    const bounds = new THREE.Box3().setFromBufferAttribute(
+    const section = new THREE.Box3().setFromBufferAttribute(
       ladder.geometry.getAttribute("position") as THREE.BufferAttribute,
     );
     const railMatrix = new THREE.Matrix4();
-    // 首段是 −Z 侧梁，当前样板开口都在该侧。
-    ladder.getMatrixAt(0, railMatrix);
-    bounds.applyMatrix4(railMatrix).applyMatrix4(ladder.matrixWorld);
     for (const rackId of row.rackIds) {
       const rack = rackById(rackId)!;
       const roof = createRackRoof();
       roof.position.add(new THREE.Vector3(...rack.position));
+      if (rack.facing === -1) roof.rotation.y = Math.PI;
       roof.updateMatrixWorld(true);
       const entries = roof.children.filter(
         (o) => o.name === "roof-brush-entry",
@@ -211,11 +210,20 @@ test("八柜的两处进线口落在各自孔边，投影从同一 X 截面的�
           Math.abs(rail.x - center.x) < 1e-8 &&
             Math.abs(edge.x - center.x) < 1e-8,
         );
+        const side = Math.sign(center.z - fixture.position[2]);
+        ladder.getMatrixAt(side > 0 ? 3 : 0, railMatrix);
+        const bounds = section
+          .clone()
+          .applyMatrix4(railMatrix)
+          .applyMatrix4(ladder.matrixWorld);
+        const railEdge = side > 0 ? bounds.max.z : bounds.min.z;
         assert.ok(
-          Math.abs(rail.z - bounds.min.z) < 1e-6 &&
+          Math.abs(rail.z - railEdge) < 1e-6 &&
             Math.abs(rail.y - bounds.max.y) < 1e-6,
         );
-        assert.ok(Math.abs(edge.z - center.z - rackRoof.entryDepth / 2) < 1e-8);
+        assert.ok(
+          Math.abs(edge.z - center.z + (side * rackRoof.entryDepth) / 2) < 1e-8,
+        );
         assert.equal(edge.y, center.y);
         const size = new THREE.Box3()
           .setFromPoints(q.outline)
@@ -264,10 +272,13 @@ test("八柜的16个开口按平面距离关联同柜 PDU，逻辑出线和原�
           pair.pdu.id,
         ]);
         assert.equal(
-          pair.offsets.x.toFixed(3),
-          index === 0 ? "-0.065" : "0.065",
+          (pair.offsets.x * rackById(id)!.facing).toFixed(3),
+          (index === 0 ? -0.065 : 0.065).toFixed(3),
         );
-        assert.equal(pair.offsets.z.toFixed(3), "-0.115");
+        assert.equal(
+          (pair.offsets.z * rackById(id)!.facing).toFixed(3),
+          "-0.115",
+        );
         assert.equal(pair.offsets.height.toFixed(4), "0.2625");
         assert.equal(pair.offsets.planar.toFixed(4), "0.1321");
         for (const {
@@ -329,6 +340,7 @@ test("柜后近景的开口标记与 PDU 输入标记可分别命中刷条和 PD
       assert.ok(overview?.kind === "rack-tray");
       const roof = createRackRoof();
       roof.position.add(new THREE.Vector3(...rackById(id)!.position));
+      if (rackById(id)!.facing === -1) roof.rotation.y = Math.PI;
       roof.updateMatrixWorld(true);
       for (const index of [0, 1]) {
         const entry = selectRoofView(overview, index);

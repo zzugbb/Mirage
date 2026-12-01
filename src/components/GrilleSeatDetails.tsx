@@ -69,7 +69,7 @@ export function GrilleSeatDetails({
         <>
           <p>
             {seat.removed
-              ? "面框和横条已移开，四边承托与背衬留在原位。"
+              ? "面框和横条已移开，露出四边承托和送风开口。"
               : `面框与 ${s.slatCount} 根横条齐平。移开这一块可查看固定承托边。`}
           </p>
           <button
@@ -82,7 +82,7 @@ export function GrilleSeatDetails({
             className="grille-seat-section"
             viewBox="-24 -12 100 48"
             role="img"
-            aria-label="面框边缘剖面，固定承托边位于地板开口内侧，浅凹背衬在下方"
+            aria-label="面框边缘剖面，固定承托边位于送风开口内侧"
           >
             <rect x="-24" y={0} width={24} height={36} fill="#506575" />
             <rect
@@ -91,13 +91,6 @@ export function GrilleSeatDetails({
               width={s.seatWidth * 1000}
               height={s.seatThickness * 1000}
               fill={s.seatColor}
-            />
-            <rect
-              x={0}
-              y={(s.recessDepth - s.backingThickness) * 1000}
-              width={76}
-              height={s.backingThickness * 1000}
-              fill="#697784"
             />
             <rect
               x={0}
@@ -125,7 +118,7 @@ export function GrilleSeatDetails({
               承托边
             </text>
             <text x="43" y="34">
-              背衬
+              送风层
             </text>
           </svg>
           <dl className="grille-seat-sizes">
@@ -139,16 +132,6 @@ export function GrilleSeatDetails({
               <dt>承托伸入 / 顶面下沉</dt>
               <dd>
                 {s.seatWidth * 1000} / {s.frameHeight * 1000} mm
-              </dd>
-            </div>
-            <div>
-              <dt>承托面至背衬顶面</dt>
-              <dd>
-                {(
-                  (s.recessDepth - s.backingThickness - s.frameHeight) *
-                  1000
-                ).toFixed(0)}{" "}
-                mm
               </dd>
             </div>
           </dl>
@@ -171,9 +154,7 @@ export function GrilleSeatDetails({
               此块未用作代表气流落点。编号旁标有机柜的格栅可回看对应设备汇总。
             </small>
           )}
-          <small>
-            承托与移开状态为原创安装示意。风腔、现场承载和风量待核实。
-          </small>
+          <small>承托和风腔为原创样板。实际承载和风量待核实。</small>
         </>
       )}
     </div>

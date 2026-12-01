@@ -1,3 +1,4 @@
+import { rackForDevice } from "./installation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PerspectiveCamera, Vector3 } from "three";
@@ -62,7 +63,11 @@ test("安装边界沿用 U 位配置，前后观察只改变柜面，不虚构�
     assert.equal(front[i].x, rear[i].x);
     assert.equal(front[i].y, rear[i].y);
     assert.ok(
-      Math.abs(front[i].z - rear[i].z - definition.rack.size[2] - 0.07) < 1e-10,
+      Math.abs(
+        (front[i].z - rear[i].z) * rackForDevice("srv-01").facing -
+          definition.rack.size[2] -
+          0.07,
+      ) < 1e-10,
     );
   }
   assert.equal(
@@ -72,11 +77,15 @@ test("安装边界沿用 U 位配置，前后观察只改变柜面，不虚构�
       3.5 * definition.rack.unitPitch,
   );
   const other = rangeViewPoints({ ...range, rackId: racks[7].id }, "front");
-  const offset = new Vector3(...racks[7].position).sub(
-    new Vector3(...racks[0].position),
-  );
+  const local = (point: Vector3, rack: (typeof racks)[number]) =>
+    point
+      .clone()
+      .sub(new Vector3(...rack.position))
+      .multiply(new Vector3(rack.facing, 1, rack.facing));
   for (let i = 0; i < other.length; i++)
-    assert.ok(other[i].distanceTo(front[i].clone().add(offset)) < 1e-10);
+    assert.ok(
+      local(other[i], racks[7]).distanceTo(local(front[i], racks[0])) < 1e-10,
+    );
 });
 
 test("缺失、跨界、倒置与小数范围不可观察", () => {

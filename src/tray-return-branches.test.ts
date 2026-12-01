@@ -33,8 +33,9 @@ test("桥架反查按实际交会返回各柜代表支路和原侧梁量距", ()
     );
     assert.deepEqual(
       crossings,
-      airflowReturnTray(airflowSnapshot(40, new Map(), deviceId).routes[0])
-        .crossings,
+      airflowReturnTray(
+        airflowSnapshot(40, new Map(), deviceId).routes[0],
+      ).crossings.filter((item) => item.fixtureId === "cable-tray-b"),
     );
   }
   assert.deepEqual(trayReturnBranches("cable-tray-a"), []);

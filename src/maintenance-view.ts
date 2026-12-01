@@ -47,17 +47,26 @@ export function maintenanceInspection(
     ? [aisle.front, aisle.rear]
     : configured.filter((area) => area.kind === view);
   const sweeps = aisle && view === "doors" ? aisleDoorSweeps(aisle) : undefined;
-  const grilles =
-    aisle && view === "aisle" ? maintenanceGrilles(aisle.front) : [];
+  const grilleArea =
+    aisle && view === "aisle"
+      ? grilleId
+        ? areas.find((area) =>
+            maintenanceGrilles(area).some(
+              ({ grille }) => grille.id === grilleId,
+            ),
+          )
+        : areas.find((area) => area.kind === "front")
+      : undefined;
+  const grilles = grilleArea ? maintenanceGrilles(grilleArea) : [];
   const overlap = grilles.find(({ grille }) => grille.id === grilleId);
   if (grilleId && !overlap) return null;
   const points =
-    overlap && aisle
-      ? grilleFramePoints(aisle.front, overlap)
+    overlap && grilleArea
+      ? grilleFramePoints(grilleArea, overlap)
       : areas.flatMap((area) => {
           const { minX, maxX, minZ, maxZ } = area.bounds;
           const y = area.position[1];
-          const face = area.kind === "front" ? minZ : maxZ;
+          const face = area.direction > 0 ? minZ : maxZ;
           return [
             new Vector3(minX, y, minZ),
             new Vector3(maxX, y, minZ),
@@ -68,7 +77,17 @@ export function maintenanceInspection(
             new Vector3(maxX, definition.rack.size[1], face),
           ];
         });
-  return { rackId, view, areas, aisle, points, grilles, overlap, sweeps };
+  return {
+    rackId,
+    view,
+    areas,
+    aisle,
+    points,
+    grilleArea,
+    grilles,
+    overlap,
+    sweeps,
+  };
 }
 export type MaintenanceInspection = NonNullable<
   ReturnType<typeof maintenanceInspection>
@@ -89,7 +108,7 @@ export function maintenanceViewFrame(
     inspection.points,
     inspection.aisle
       ? new Vector3(0, 1, 0.025)
-      : new Vector3(0.12, 1, inspection.view === "front" ? 0.32 : -0.32),
+      : new Vector3(0.12, 1, 0.32 * inspection.areas[0].direction),
     width,
     height,
     rect,

@@ -4,6 +4,7 @@ import {
   devices,
   deviceById,
   rackForDevice,
+  rackPoint,
   deviceHeight,
 } from "./installation.ts";
 import {
@@ -174,15 +175,14 @@ export function networkMarkers(
     const { side, deviceId: id, partId } = endpoint;
     if (state.level === "device" && id !== state.deviceId) return [];
     const rack = rackForDevice(id);
-    const point: [number, number, number] = [
-      rack.position[0] + networkSettings.objectMarkerOffset[0],
+    const point = rackPoint(rack, [
+      networkSettings.objectMarkerOffset[0],
       deviceHeight(id) + networkSettings.objectMarkerOffset[1],
-      rack.position[2] +
-        networkSettings.objectMarkerOffset[2] +
+      networkSettings.objectMarkerOffset[2] +
         (state.level === "rack" && state.trayExtended && id === state.deviceId
           ? definition.rack.motion.trayTravel
           : 0),
-    ];
+    ]);
     return [
       {
         id: `network-${side}`,

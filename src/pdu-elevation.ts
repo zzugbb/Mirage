@@ -25,14 +25,14 @@ export function pduElevation(id: string, outlet: number) {
     segment,
     alignedLink,
     socket,
-    outletX: rx - point[0],
+    outletX: (rx - point[0]) * layout.rack.facing,
     outletY: point[1] - ry,
     input: endpoint && {
-      x: rx - endpoint[0],
+      x: (rx - endpoint[0]) * layout.rack.facing,
       y: endpoint[1] - ry,
       delta: endpoint[1] - point[1],
     },
-    // 从柜后看，场景 +X 在左；纵轴均以当前柜底为零。
+    // 横轴沿柜后视图向右，纵轴以当前柜底为零。
     bands: layout.segments.map((s) => ({
       ...s,
       bottom: unitOrigin + (s.first - 0.5) * unitPitch,

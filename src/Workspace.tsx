@@ -32,7 +32,8 @@ import {
 } from "./front-service";
 import type { ChassisDoorSelection } from "./components/ChassisDoorGap";
 import { FrontServiceDetails } from "./components/FrontServiceDetails";
-import { grilleDoorSweep } from "./grille-door-sweep";
+import { frontGrilleSweep } from "./grille-door-sweep";
+import { maintenanceDoorSweep } from "./door-sweep";
 import { AisleDoorDetails } from "./components/AisleDoorDetails";
 import { RearServiceDetails } from "./components/RearServiceDetails";
 import { rearServiceInspection } from "./rear-service";
@@ -161,7 +162,6 @@ import {
   airflowSnapshot,
   representativeAirflowDevice,
   type AirflowRoute,
-  type FlowEndpoint,
 } from "./airflow";
 import { AirflowDetails } from "./components/AirflowDetails";
 import { SlicePlaneDetails } from "./components/SlicePlaneDetails";
@@ -1294,9 +1294,11 @@ export function Workspace() {
     useState<DoorReference | null>(null);
   const grilleSweep = useMemo(
     () =>
-      maintenanceView?.aisle && maintenanceView.overlap && grilleDoorReference
-        ? grilleDoorSweep(
-            maintenanceView.aisle,
+      maintenanceView?.grilleArea &&
+      maintenanceView.overlap &&
+      grilleDoorReference
+        ? frontGrilleSweep(
+            maintenanceDoorSweep(maintenanceView.grilleArea),
             maintenanceView.overlap.grille,
             grilleDoorReference,
           )
@@ -1852,7 +1854,7 @@ export function Workspace() {
   } | null>(null);
   const [aisleVisit, setAisleVisit] = useState<{
     aisle: MaintenanceAisle;
-    service?: MaintenanceAisle;
+    service?: { aisle: MaintenanceAisle; rackId: string };
     openPduOnArrival?: string;
     frontService?: MaintenanceAisle["front"];
     frontView?: FrontServiceView;
@@ -1896,22 +1898,20 @@ export function Workspace() {
   const shownFront =
     aisleVisit &&
     maintenanceView?.areas.find(
-      (area) =>
-        area.kind === "front" &&
-        maintenanceAisle(area.rackId)?.front.rackId === area.rackId,
+      (area) => area.kind === "front" && area.rackId === selected,
     );
   const firstFrontDevice = shownFront && frontServiceDevices(shownFront)[0];
   const rearService = useMemo(() => {
     if (
       !aisleVisit?.service ||
       state.level !== "rack" ||
-      rackForDevice(state.deviceId).id !== aisleVisit.service.rear.rackId ||
+      rackForDevice(state.deviceId).id !== aisleVisit.service.rackId ||
       layer !== "power" ||
       pduInspection?.pduId !== selected
     )
       return null;
     return rearServiceInspection(
-      aisleVisit.service,
+      aisleVisit.service.aisle,
       selected,
       pduInspection.outlet,
     );
@@ -2294,6 +2294,7 @@ export function Workspace() {
       airflowSelection,
     ],
   );
+  const airflowDevice = airflow?.routes[0]?.deviceId;
   const [airflowStageView, setAirflowStageView] = useState<AirflowView | null>(
     null,
   );
@@ -2302,14 +2303,6 @@ export function Workspace() {
   const [airflowExplanation, setAirflowExplanation] = useState<
     "summary" | "endpoint" | "drain" | null
   >(null);
-  const [airflowEndpoint, setAirflowEndpoint] = useState<
-    FlowEndpoint["kind"] | null
-  >(null);
-  const airflowDevice = airflow?.routes[0]?.deviceId;
-  useEffect(
-    () => setAirflowEndpoint(null),
-    [airflowDevice, airflowStageView, revision],
-  );
   const reading = selectedReading({ ...state, selected }, spatial.readings);
   const currentTemperature = currentMetricValue(reading, "temperature");
   const currentPower = currentMetricValue(reading, "power");
@@ -4270,20 +4263,21 @@ export function Workspace() {
     outlet: number,
   ) => {
     const row = pduOutlet(id, outlet);
+    const rackId = pduById(id)?.rackId;
     if (
       !ready ||
       !aisleVisit ||
       !row ||
-      pduById(id)?.rackId !== aisle.rear.rackId
+      !rackId ||
+      (rackId !== aisle.front.rackId && rackId !== aisle.rear.rackId)
     )
       return;
     const crossingRacks =
-      state.level === "rack" &&
-      rackForDevice(state.deviceId).id !== aisle.rear.rackId;
+      state.level === "rack" && rackForDevice(state.deviceId).id !== rackId;
     setAisleVisit({
       ...aisleVisit,
       frontService: undefined,
-      service: aisle,
+      service: { aisle, rackId },
       openPduOnArrival: crossingRacks ? id : undefined,
     });
     if (state.level === "room") {
@@ -4307,7 +4301,7 @@ export function Workspace() {
     if (
       selected === target &&
       state.level === "rack" &&
-      rackForDevice(state.deviceId).id === aisleVisit.service?.rear.rackId
+      rackForDevice(state.deviceId).id === aisleVisit.service?.rackId
     )
       dispatch({ type: "rear-door", open: true });
   }, [aisleVisit, ready, selected, state.level, state.deviceId, dispatch]);
@@ -4350,7 +4344,7 @@ export function Workspace() {
     if (
       aisleVisit.service &&
       pduInspection &&
-      pduById(pduInspection.pduId)?.rackId === aisleVisit.service.rear.rackId &&
+      pduById(pduInspection.pduId)?.rackId === aisleVisit.service.rackId &&
       pduInspectionIncludes(pduInspection, selected, state.deviceId)
     )
       return;
@@ -6364,20 +6358,22 @@ export function Workspace() {
       snapshot={airflow}
       selected={selected}
       ready={ready}
-      endpointKind={airflowEndpoint}
-      onRead={setAirflowEndpoint}
       onDrain={terminalDrainLink ? openCoolingDrain : undefined}
-      onTerminals={(view) => {
+      onInspect={(view) => {
         const route = airflow.routes[0];
         if (!route || !ready) return;
-        if (selected !== route.sourceId)
+        if (view !== "return-tray" && selected !== route.sourceId)
           previewAirflowEndpoint(route, route.sourceId);
         setAirflowViewRequest({ view, deviceId: route.deviceId });
+        setAirflowExplanation("endpoint");
       }}
       onExplained={() => setAirflowExplanation(null)}
       revealRequested={airflowExplanation}
-      onPreview={previewAirflowEndpoint}
       onLocate={locateAirflowEndpoint}
+      installationInScene={
+        !!grilleVisit ||
+        (!!coolingVisit && airflow.routes[0]?.rackId === coolingVisit.rackId)
+      }
     />
   );
   const slicePlaneInspector = slicePlaneActive &&
@@ -6809,7 +6805,7 @@ export function Workspace() {
       roomPath: true,
       group: "服务范围检视往返",
       label: activeCoolingDrain
-        ? `← 返回 ${deviceById(activeCoolingDrain.link.deviceId)?.name} ${activeCoolingDrain.view === "terminal-face" ? "柜面核对" : "气流端点"}`
+        ? `← 返回 ${deviceById(activeCoolingDrain.link.deviceId)?.name} ${activeCoolingDrain.view === "terminal-face" ? "上下风口" : "气流端点"}`
         : `← 返回服务范围 · ${rackById(coolingVisit.rackId)?.name}${device ? ` / ${device}` : ""}`,
       caption: activeCoolingDrain
         ? undefined
@@ -7654,7 +7650,7 @@ export function Workspace() {
                 <strong>{coolingSource.name}</strong>
                 <span>查服务范围 ↗</span>
               </button>
-              <h3>各柜代表路径</h3>
+              <h3>各柜进风核查</h3>
               {airflowRacks.map(
                 ({ rack, device }) =>
                   device && (
@@ -8708,14 +8704,14 @@ export function Workspace() {
               control({ type: "analysis", value: false });
               setInspector(true);
               if (matchMedia("(max-width: 1099px)").matches) setNav(false);
-              setAirflowEndpoint(null);
               setAirflowExplanation("summary");
             }}
             airflowVisit={activeAirflowVisit}
             airflowResponseActive={!!activeAirflowResponse}
+            airflowResponseReady={!!currentFeedback?.structureSettled}
             onCompareAirflow={(route, preserveView) => {
               const target = airflowResponseTarget(route);
-              if (!target || !ready) return;
+              if (!target || !currentFeedback?.structureSettled) return;
               responsePreserveView.current = preserveView;
               setAirflowResponse({
                 target,
@@ -10324,7 +10320,7 @@ export function Workspace() {
                 ready={ready}
                 showSweep={state.rearDoorOpen && !powerViewActive}
                 onSelect={(id, outlet) =>
-                  openRearSocket(aisleVisit.service!, id, outlet)
+                  openRearSocket(aisleVisit.service!.aisle, id, outlet)
                 }
                 onInspect={(link) =>
                   control({ type: "inspect-power-input", linkId: link.id })
@@ -10341,7 +10337,11 @@ export function Workspace() {
                   <div key={area.id}>
                     <button
                       aria-pressed={selected === area.rackId}
-                      onClick={() => pick(area.rackId)}
+                      onClick={() => {
+                        pick(area.rackId);
+                        if (maintenanceView.view === "aisle")
+                          setAisleCommand({ rackId: area.rackId });
+                      }}
                     >
                       {area.rackName} ·{" "}
                       {area.kind === "front" ? "柜前操作" : "柜后检修"}
@@ -10389,7 +10389,7 @@ export function Workspace() {
                 )}
                 {maintenanceView.aisle && !maintenanceView.sweeps && (
                   <label className="aisle-grille-check">
-                    {maintenanceView.aisle.front.rackName.split(" ")[0]}{" "}
+                    {maintenanceView.grilleArea?.rackName.split(" ")[0]}{" "}
                     柜前格栅
                     <select
                       aria-label="核对柜前格栅"
@@ -10448,7 +10448,7 @@ export function Workspace() {
                     {grilleSweep && (
                       <p aria-live="polite">
                         <b>
-                          {maintenanceView.aisle.front.rackName.split(" ")[0]}{" "}
+                          {maintenanceView.grilleArea?.rackName.split(" ")[0]}{" "}
                           前门 · 0–{grilleSweep.angle}°
                         </b>
                         <br />
@@ -11834,20 +11834,18 @@ export function Workspace() {
                       </div>
                     </div>
                     <div className="cooling-response-summary">
-                      {coolingRange.hottestIds.length > 0 && (
-                        <div className="cooling-peak-actions">
-                          {coolingRange.hottestIds.length > 1 && (
-                            <small>
-                              并列最高 · {coolingRange.hottestIds.length} 台
-                            </small>
-                          )}
-                          {coolingRange.hottestIds.map((id) => (
-                            <button key={id} onClick={() => pick(id)}>
-                              预览最高进风设备 {deviceById(id)!.name} ↗
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <div className="cooling-peak-actions">
+                        {coolingRange.hottestIds.length > 1 && (
+                          <small>
+                            并列最高 · {coolingRange.hottestIds.length} 台
+                          </small>
+                        )}
+                        {coolingRange.hottestIds.map((id) => (
+                          <button key={id} onClick={() => pick(id)}>
+                            预览最高进风设备 {deviceById(id)!.name} ↗
+                          </button>
+                        ))}
+                      </div>
                       <p>
                         关联设备 {coolingRange.alarmIds.length} 台当前告警 ·
                         制冷单元未定义独立告警

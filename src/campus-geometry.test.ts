@@ -23,6 +23,27 @@ import {
 import { createCampusGeometry } from "./scene/campus-geometry.ts";
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
 import { entranceOpening } from "./entrance.ts";
+import { refrigerantLines } from "./cooling-rejection.ts";
+
+test("园区初始场景直接显示双色制冷剂管与流向箭头", () => {
+  const campus = campusById("campus-01")!;
+  const { plan } = createCampusGeometry(campus, campusChildren(campus.id));
+  const visible: string[] = [];
+  plan.traverseVisible((object) => visible.push(object.name));
+  for (const { id, color } of refrigerantLines) {
+    const name = `campus-refrigerant-${id}`;
+    const pipe = plan.getObjectByName(name);
+    assert.ok(
+      pipe instanceof Mesh && pipe.material instanceof MeshStandardMaterial,
+    );
+    assert.equal(`#${pipe.material.color.getHexString()}`, color);
+    assert.ok(visible.includes(name));
+    assert.equal(
+      visible.filter((name) => name === `refrigerant-direction-${id}`).length,
+      2,
+    );
+  }
+});
 
 test("A 栋半剖保留实际标高，分层复原完整二层楼板与标签位置", () => {
   const building = campusById("building-a")!;
@@ -352,11 +373,16 @@ test("首层机房预览沿用机房地坪、门洞两侧收边、柜位和桥�
     i,
     {
       position: [x, , z],
+      facing,
     },
   ] of definition.installation.racks.entries()) {
     const cabinet = cabinets[i] as Mesh;
     const size = new Box3().setFromObject(cabinet).getSize(new Vector3());
-    assert.deepEqual([cabinet.position.x, cabinet.position.z], [x, z]);
+    assert.deepEqual(
+      [cabinet.parent!.position.x, cabinet.parent!.position.z],
+      [x, z],
+    );
+    assert.equal(cabinet.parent!.rotation.y, facing < 0 ? Math.PI : 0);
     assert.ok(Math.abs(size.x - definition.rack.size[0]) < 1e-6);
     assert.ok(Math.abs(size.z - definition.rack.size[2]) < 1e-6);
   }

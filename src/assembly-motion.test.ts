@@ -164,12 +164,12 @@ test("各机型从原 U 位水平出柜，落台和返回时机箱底部避开�
     presentation.mounted.set(
       rack.position[0],
       deviceHeight(id),
-      rack.position[2] + 0.555 - model.depth / 2,
+      rack.position[2] + rack.facing * (0.555 - model.depth / 2),
     );
     presentation.workbench.set(
       rack.position[0],
       bench.surfaceY + halfHeight,
-      rack.position[2] + bench.frontOffset,
+      rack.position[2] + rack.facing * bench.frontOffset,
     );
     const device = { ...createState(), level: "device" as const, deviceId: id };
     const mounted = { ...device, level: "rack" as const };
@@ -178,8 +178,9 @@ test("各机型从原 U 位水平出柜，落台和返回时机箱底部避开�
       for (let i = 0; i < 200; i++) {
         const frame = presentation.step(target, 1 / 60, false, 0);
         const position = models.server.position;
-        const tail = position.z - model.depth / 2;
-        if (tail < rack.position[2] + definition.rack.size[2] / 2)
+        const tail =
+          (position.z - rack.position[2]) * rack.facing - model.depth / 2;
+        if (tail < definition.rack.size[2] / 2)
           assert.equal(position.y, presentation.mounted.y, id);
         if (frame.overBench) {
           overBench = true;

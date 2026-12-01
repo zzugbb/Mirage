@@ -64,7 +64,7 @@ export function createRoomGrid() {
   );
   const positions: number[] = [];
   const colors: number[] = [];
-  const gridY = -0.285;
+  const gridY = definition.airflow.plenumBottom - 0.165;
   const opacity = (row: number, offset: number) =>
     0.15 * (1 - THREE.MathUtils.smoothstep(Math.hypot(row, offset), 7, 18));
   for (let row = -20; row <= 20; row += 0.5) {

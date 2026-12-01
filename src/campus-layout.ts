@@ -99,10 +99,10 @@ export const campusNodes: readonly CampusNode[] = [
     parent: "campus-01",
     name: "室外散热区",
     kind: "outdoor",
-    origin: [10, 0, -12],
-    size: [8, 0, 10],
+    origin: [-22.65, 0, 8.9],
+    size: [6.1, 0, 5.7],
     yaw: 0,
-    description: "两组样板室外散热设备，预留沿东侧服务道路的维护面。",
+    description: "A 栋西侧独立散热场坪，设 01 号机房风冷冷凝器及南侧检修步道。",
   },
   {
     id: "outdoor-backup",
@@ -140,6 +140,7 @@ type PlanFootprint = {
 
 type FloorEquipment = PlanFootprint & {
   name: string;
+  facing?: number;
   height: number;
   kind:
     | "rack"
@@ -241,8 +242,9 @@ const roomEntrance = roomDefinition.room.fixtures.find(
 )!;
 
 const roomEquipment: FloorEquipment[] = roomDefinition.installation.racks.map(
-  ({ name, position }) => ({
+  ({ name, position, facing }) => ({
     name,
+    facing,
     center: [position[0], position[2]],
     width: roomDefinition.rack.size[0],
     depth: roomDefinition.rack.size[2],
@@ -388,7 +390,7 @@ export function campusFreightLift(buildingId: string) {
 const siteZone = {
   "outdoor-heat": {
     kind: "heat",
-    status: "制冷回路与机房设备的对应关系待核实。",
+    status: "01 号风冷冷凝器服务 01 号机房，可从主路进入检修场坪。",
   },
   "outdoor-backup": {
     kind: "backup",
@@ -481,9 +483,29 @@ export function campusSitePlan(id: string) {
       equipmentAccess.apron.depth / 2 +
       curbReturnMargin
     : loading.driveway.centerZ + loading.driveway.width / 2;
-  const zones = campusChildren(id).flatMap((area) => {
+  const zones = campusChildren(id).flatMap<{
+    id: string;
+    kind: "heat" | "backup" | "yard";
+    status: string;
+    access: PlanFootprint;
+  }>((area) => {
     const item = siteZone[area.id as keyof typeof siteZone];
     if (!item) return [];
+    if (item.kind === "heat") {
+      const padEdge = area.origin[2] + area.size[2] / 2;
+      const roadEdge = mainRoad.center[1] - mainRoad.depth / 2;
+      return [
+        {
+          id: area.id,
+          ...item,
+          access: {
+            center: [area.origin[0], (padEdge + roadEdge) / 2] as const,
+            width: 1.6,
+            depth: roadEdge - padEdge,
+          },
+        },
+      ];
+    }
     const west = area.origin[0] < serviceRoad.center[0];
     const roadEdge =
       serviceRoad.center[0] + (serviceRoad.width / 2) * (west ? -1 : 1);

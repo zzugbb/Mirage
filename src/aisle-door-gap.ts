@@ -16,7 +16,9 @@ export type RearLeafSide = "left" | "right";
 
 export function aisleDoorPose(sweep: DoorSweep, position: AisleDoorPosition) {
   if (position === "front-open" || position === "rear-open")
-    return position === sweep.area.kind + "-open" ? sweep.open : sweep.closed;
+    return position === (sweep.area.direction > 0 ? "front-open" : "rear-open")
+      ? sweep.open
+      : sweep.closed;
   return sweep[position];
 }
 
@@ -28,14 +30,16 @@ export function opposedDoorGap(
   position: AisleDoorPosition,
   side: RearLeafSide,
 ) {
-  const front = sweeps.find((s) => s.area.kind === "front");
-  const rear = sweeps.find((s) => s.area.kind === "rear");
+  const [front, rear] = sweeps;
   if (!front || !rear) return null;
-  const leaf = rear.leaves.find((leaf) =>
-    side === "left"
-      ? leaf.hingeX > rear.area.position[0]
-      : leaf.hingeX < rear.area.position[0],
-  );
+  const leaf =
+    rear.leaves.length === 1
+      ? rear.leaves[0]
+      : rear.leaves.find((leaf) =>
+          side === "left"
+            ? leaf.hingeX > rear.area.position[0]
+            : leaf.hingeX < rear.area.position[0],
+        );
   if (!leaf) return null;
   const gap = doorBaselineGap(
     baseline(front.leaves[0], aisleDoorPose(front, position).angle),

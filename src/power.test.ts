@@ -195,7 +195,7 @@ test("供电场景只显示当前代表接入，路径确定，设备端点随�
     Math.abs(
       extended.paths[0].points.at(-1)![2] -
         mounted.paths[0].points.at(-1)![2] -
-        0.58,
+        0.58 * rackForDevice("srv-01").facing,
     ) < 1e-6,
     "抽出后的端点不能留在原安装位置",
   );

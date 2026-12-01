@@ -37,12 +37,17 @@ export function grilleIntakeInspection(seat: GrilleSeat) {
   const plan = [opening, projected].map((point) =>
     point.clone().setY(opening.y + 0.008),
   );
-  const rulerOffset = new Vector3(width / 2 + 0.09, 0, 0.018);
+  const rulerOffset = new Vector3(
+    width / 2 + 0.09,
+    0,
+    0.018 * branch.rack.facing,
+  );
   const heightRuler = [projected, intake].map((point) =>
     point.clone().add(rulerOffset),
   );
   const doorZ =
-    branch.rack.position[2] + definition.rack.enclosure.frontDoor.hingeZ;
+    branch.rack.position[2] +
+    branch.rack.facing * definition.rack.enclosure.frontDoor.hingeZ;
   return {
     kind: "grille-intake" as const,
     title: "格栅落点与进风位置",
@@ -98,7 +103,7 @@ export function grilleIntakeViewFrame(
   // 从柜前斜看，格栅和进风框均可见；排间取景经过相邻机柜之间的空隙。
   return observationFrame(
     pair.points,
-    new Vector3(-0.42, 0.58, 1),
+    new Vector3(-0.42, 0.58, pair.seat.branch!.rack.facing),
     width,
     height,
     rect,

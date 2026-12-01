@@ -42,9 +42,11 @@ test("双扇后门绕外侧铰轴对开，八柜全行程位于检修预留内�
       assert.deepEqual(leaf.getWorldPosition(new THREE.Vector3()), hinges[i]),
     );
     for (const rack of definition.installation.racks) {
-      const world = bounds(doors).translate(
-        new THREE.Vector3(...rack.position),
+      const transform = new THREE.Matrix4().makeRotationY(
+        rack.facing > 0 ? 0 : Math.PI,
       );
+      transform.setPosition(...(rack.position as [number, number, number]));
+      const world = bounds(doors).applyMatrix4(transform);
       const rear = maintenanceAreas(rack.id)[1].bounds;
       assert.ok(world.min.x >= rear.minX && world.max.x <= rear.maxX);
       assert.ok(world.min.z >= rear.minZ && world.max.z <= rear.maxZ);
@@ -178,7 +180,12 @@ test("PDU位于侧板内侧，支架连接PDU与侧壁且避让插座；全16台
       const point = pduOutletPosition(pdu.id, n);
       near(point[0], base[0]);
       assert.ok(Math.abs(point[1] - base[1]) < size[1] / 2);
-      near(point[2] - base[2], powerSettings.layout.outletOffsetZ);
+      near(
+        point[2] - base[2],
+        powerSettings.layout.outletOffsetZ *
+          definition.installation.racks.find(({ id }) => id === pdu.rackId)!
+            .facing,
+      );
     }
   }
 });
@@ -209,7 +216,9 @@ test("16 台 PDU 各三处支架的两面取景、侧板局部剖切与复原", 
       level: "rack" as const,
       deviceId: devices.find((row) => row.rackId === pdu.rackId)!.id,
     };
-    rack.position.fromArray(rackById(pdu.rackId)!.position);
+    const placed = rackById(pdu.rackId)!;
+    rack.position.fromArray(placed.position);
+    rack.rotation.y = placed.facing < 0 ? Math.PI : 0;
     for (const index of mountSettings.heightOffsets.keys()) {
       const mount = pduMountInspection(state, pdu.id, index)!;
       window.update(rack, mount);
@@ -226,6 +235,8 @@ test("16 台 PDU 各三处支架的两面取景、侧板局部剖切与复原", 
         704,
         { left: 290, right: 704, top: 100, bottom: 656 },
         mount.side,
+        undefined,
+        placed.facing,
       );
       for (const [i, name] of ["mount", "spacer"].entries()) {
         const hit = new THREE.Raycaster(

@@ -5,6 +5,7 @@ import {
   racks,
   devices,
   rackForDevice,
+  rackPoint,
   deviceHeight,
 } from "../installation.ts";
 import type { AppState } from "../domain";
@@ -109,23 +110,22 @@ export class SpatialSignals {
         mark.material.color.set(signalStyles[signal].color);
         mark.root.quaternion.copy(camera.quaternion);
         if (rackLevel)
-          mark.root.position.set(
-            rack.position[0] - 0.39,
-            rack.position[1] + 2.24,
-            rack.position[2] + 0.72,
-          );
+          mark.root.position.fromArray(rackPoint(rack, [-0.39, 2.24, 0.72]));
         else {
           mark.root.scale.setScalar(chassis ? 0.017 : 0.025);
           if (mark.id === state.deviceId)
             models.server.getWorldPosition(mark.root.position);
           else
-            mark.root.position.set(
-              rack.position[0],
-              deviceHeight(mark.id),
-              rack.position[2] + 0.555 - modelForDevice(mark.id).depth / 2,
+            mark.root.position.fromArray(
+              rackPoint(rack, [
+                0,
+                deviceHeight(mark.id),
+                0.555 - modelForDevice(mark.id).depth / 2,
+              ]),
             );
-          mark.root.position.x -= 0.26;
-          mark.root.position.z += modelForDevice(mark.id).depth / 2 + 0.035;
+          mark.root.position.x -= 0.26 * rack.facing;
+          mark.root.position.z +=
+            (modelForDevice(mark.id).depth / 2 + 0.035) * rack.facing;
         }
       }
     }

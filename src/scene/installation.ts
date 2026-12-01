@@ -12,6 +12,8 @@ import {
   rackForDevice,
   deviceHeight,
   installedFrontZ,
+  rackFacingAngle,
+  rackPoint,
 } from "../installation";
 import type { AppState } from "../domain";
 import type { SpatialReading } from "../spatial";
@@ -50,6 +52,7 @@ export class InstallationScene {
       for (const pdu of pdus.filter((pdu) => pdu.rackId === rack.id))
         group.getObjectByName(`pdu-${pdu.feed}`)!.userData.entityId = pdu.id;
       group.position.fromArray(rack.position);
+      group.rotation.y = rackFacingAngle(rack);
       this.root.add(group);
       this.racks.set(rack.id, group);
       for (const child of [...group.children])
@@ -65,13 +68,14 @@ export class InstallationScene {
       group.userData.entityId = device.id;
       group.userData.rackId = device.rackId;
       const rack = rackForDevice(device.id);
-      group.position.set(
-        rack.position[0],
-        deviceHeight(device.id),
-        rack.position[2] +
-          installedFrontZ -
-          modelForDevice(device.id).depth / 2,
+      group.position.fromArray(
+        rackPoint(rack, [
+          0,
+          deviceHeight(device.id),
+          installedFrontZ - modelForDevice(device.id).depth / 2,
+        ]),
       );
+      group.rotation.y = rackFacingAngle(rack);
       const bounds = new THREE.Mesh(boundsGeometry, boundsMaterial);
       const model = modelForDevice(device.id);
       bounds.scale.set(1, model.units / 2, model.depth / 0.9);
@@ -332,9 +336,12 @@ export class InstallationScene {
       batch.ids.forEach((id, index) => {
         const group = this.devices.get(id)!;
         const visible = group.visible;
-        position.copy(group.position).add(batch.offsets[index]);
+        position
+          .copy(batch.offsets[index])
+          .applyQuaternion(group.quaternion)
+          .add(group.position);
         scale.setScalar(visible ? 1 : 0);
-        matrix.compose(position, new THREE.Quaternion(), scale);
+        matrix.compose(position, group.quaternion, scale);
         if (batch.transform) matrix.multiply(batch.transform);
         batch.mesh.setMatrixAt(index, matrix);
         batch.mesh.userData.instanceVisible[index] = visible;

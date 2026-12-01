@@ -69,7 +69,7 @@ test("只核对八处代表落点，开口面、进风坐标及安装框分别�
     near(pair.offsets.y, pair.heightRuler[0].distanceTo(pair.heightRuler[1]));
     if (["srv-03", "srv-54"].includes(route.deviceId))
       near(pair.offsets.y, 1.200075);
-    near(pair.offsets.z, -0.62);
+    near(pair.offsets.z, -0.62 * seat.branch!.rack.facing);
     near(pair.offsets.x, pair.intake.x - pair.opening.x);
     const doorReference = grilleSeatInspection(
       seat.row.id,
@@ -108,6 +108,7 @@ test("两档近景逐块命中格栅横条或移开后的原位背衬，进风�
     const group = new Group();
     group.name = rack.id;
     group.position.fromArray(rack.position);
+    if (rack.facing === -1) group.rotation.y = Math.PI;
     world.add(group);
     box(group, size, [0, size[1] / 2, 0]);
     const door = new Mesh(

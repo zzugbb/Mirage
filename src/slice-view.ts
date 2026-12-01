@@ -21,10 +21,11 @@ export function sliceViewFrame(
   width: number,
   height: number,
   rect: FrameRect,
+  facing = 1,
 ) {
   return observationFrame(
     points,
-    new Vector3(0, 0.12, 1),
+    new Vector3(0, 0.25, facing),
     width,
     height,
     rect,

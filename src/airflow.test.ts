@@ -79,9 +79,15 @@ test("五处气流端点对应已配置设施、格栅与设备，读数不扩�
           Math.round((floor.point[0] - grid.startX) / grid.step),
       ) < 1e-8,
     );
-    assert.ok(floor.point[2] > intake.point[2]);
+    assert.ok(
+      (floor.point[2] - intake.point[2]) * rackForDevice(device.id).facing > 0,
+    );
     assert.equal(returning.point[1], airflowSettings.returnHeight);
-    assert.ok(returning.point[2] < route.segments[1].points[1][2]);
+    assert.ok(
+      (returning.point[2] - route.segments[1].points[1][2]) *
+        rackForDevice(device.id).facing <
+        0,
+    );
     assert.match(returning.detail, /无排风测点/);
     assert.doesNotMatch(returning.detail, /°C|m\/s/);
     assert.ok(intake.detail.includes(unitLabel(device.id)));
@@ -146,7 +152,11 @@ test("送风与回风绕开柜体，穿柜沿实际U位从正面向背面，回�
     assert.deepEqual(through.points.at(-1), returnPath.points[0]);
     assert.equal(through.points[0][1], deviceHeight(device.id));
     assert.equal(through.points[0][0], rackForDevice(device.id).position[0]);
-    assert.ok(through.points[0][2] > through.points[1][2]);
+    assert.ok(
+      (through.points[0][2] - through.points[1][2]) *
+        rackForDevice(device.id).facing >
+        0,
+    );
     assert.equal(
       Math.max(...returnPath.points.map((point) => point[1])),
       airflowSettings.returnHeight,
@@ -159,7 +169,7 @@ test("送风与回风绕开柜体，穿柜沿实际U位从正面向背面，回�
         assert.ok(
           Math.abs(x) < definition.room.size[0] / 2 &&
             Math.abs(z) < definition.room.size[2] / 2 &&
-            y > 0 &&
+            y > airflowSettings.plenumBottom &&
             y < definition.room.size[1],
         );
         for (const rack of racks)
@@ -167,6 +177,7 @@ test("送风与回风绕开柜体，穿柜沿实际U位从正面向背面，回�
             !(
               Math.abs(x - rack.position[0]) < definition.rack.size[0] / 2 &&
               Math.abs(z - rack.position[2]) < definition.rack.size[2] / 2 &&
+              y >= definition.rendering.floor.surfaceY &&
               y < definition.rack.size[1] + 0.05
             ),
             `${device.id}: 路径不得穿过${rack.id}`,
@@ -238,7 +249,7 @@ test("冷却输入、温度和事件取同一确定性时间，任意顺序回�
 test("气流几何复用缓冲与材质，粒子可重复定位，减少动态效果保留静态箭头", () => {
   const geometry = new AirflowGeometry(),
     snapshot = airflowSnapshot(60, spatialSnapshot(60).readings);
-  geometry.update(snapshot);
+  geometry.update(snapshot, "return-tray");
   assert.equal(geometry.endpoints.count, snapshot.routes.length * 2);
   assert.equal(geometry.endpoints.material.depthTest, true);
   const buffers = geometry.batches.map((batch) => [
@@ -258,7 +269,10 @@ test("气流几何复用缓冲与材质，粒子可重复定位，减少动态�
     assert.deepEqual([...batch.sparks.instanceMatrix.array], poses[index]),
   );
   const reducedSupply = geometry.batches[0].band.material.opacity;
-  geometry.update(airflowSnapshot(0, spatialSnapshot(0).readings));
+  geometry.update(
+    airflowSnapshot(0, spatialSnapshot(0).readings),
+    "return-tray",
+  );
   assert.ok(geometry.batches[0].band.material.opacity > reducedSupply);
   geometry.batches.forEach((batch, index) => {
     assert.deepEqual(
@@ -274,7 +288,7 @@ test("气流几何复用缓冲与材质，粒子可重复定位，减少动态�
     assert.ok(batch.band.count > 0);
     assert.equal(batch.band.material.depthTest, true);
     assert.ok(batch.arrows.count > 0);
-    assert.ok(batch.sparks.count > 0);
+    assert.equal(batch.sparks.count > 0, batch.kind === "return");
     assert.equal(batch.arrows.material.depthTest, true);
     assert.equal(batch.sparks.material.depthTest, true);
   });
@@ -332,7 +346,8 @@ test("四种机型的前后柜面轮廓对应实际 U 位，静态箭头在柜�
   const matrix = new Matrix4();
   for (const device of devices) {
     const route = airflowSnapshot(60, spatialSnapshot(60).readings, device.id);
-    geometry.update(route);
+    geometry.update(route, "intake");
+    const facing = rackForDevice(device.id).facing;
     const { faceSize, segments } = route.routes[0];
     assert.equal(
       faceSize[1],
@@ -356,11 +371,9 @@ test("四种机型的前后柜面轮廓对应实际 U 位，静态箭头在柜�
       }
       geometry.faceArrows.getMatrixAt(index, matrix);
       const center = new Vector3().setFromMatrixPosition(matrix);
-      assert.ok(
-        index === 0 ? center.z > face[2] + 0.1 : center.z < face[2] - 0.1,
-      );
+      assert.ok((center.z - face[2]) * facing * (index === 0 ? 1 : -1) > 0.1);
       const direction = new Vector3(0, 1, 0).transformDirection(matrix);
-      assert.ok(direction.distanceTo(new Vector3(0, 0, -1)) < 1e-6);
+      assert.ok(direction.distanceTo(new Vector3(0, 0, -facing)) < 1e-6);
       assert.ok(Math.abs(center.y - deviceHeight(device.id)) < 1e-6);
     }
     geometry.animate(60, true);

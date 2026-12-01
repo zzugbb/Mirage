@@ -108,8 +108,12 @@ test("双输入四个端点在两种桌面侧栏组合中完整入镜，机柜�
     );
     assert.deepEqual(extended[0], points[0]);
     assert.deepEqual(extended[2], points[2]);
-    assert.ok(extended[1].z > points[1].z);
-    assert.ok(extended[3].z > points[3].z);
+    assert.ok(
+      (extended[1].z - points[1].z) * rackForDevice(device.id).facing > 0,
+    );
+    assert.ok(
+      (extended[3].z - points[3].z) * rackForDevice(device.id).facing > 0,
+    );
     for (const [width, height] of [
       [852, 836],
       [732, 836],

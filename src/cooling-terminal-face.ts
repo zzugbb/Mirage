@@ -12,7 +12,7 @@ function dashedEdge(from: Vector3, to: Vector3) {
   ]);
 }
 
-/** 沿机房 Z 轴量取逻辑端点相对配置柜面的有符号偏移。 */
+/** 标出机组上下开口，并从同一基准读取两处标高。 */
 export function coolingTerminalFace(
   route: Pick<AirflowRoute, "sourceId" | "endpoints">,
 ) {
@@ -33,9 +33,9 @@ export function coolingTerminalFace(
   )
     return null;
 
-  const [x, y, z] = source.position;
-  const [width, height, depth] = source.size;
-  const faceZ = z + depth / 2;
+  const [width, depth] = definition.airflow.unitPortSize;
+  const rulerX = source.position[0] + source.size[0] / 2 + 0.12;
+  const rulerZ = source.position[2] + source.size[2] / 2 + 0.04;
   const terminals = (
     [
       ["supply", supply],
@@ -47,36 +47,41 @@ export function coolingTerminalFace(
       kind,
       title: endpoint.title,
       point,
-      projection: point.clone().setZ(faceZ),
-      offset: point.z - faceZ,
+      projection: new Vector3(rulerX, point.y, rulerZ),
       heightAboveFloor: point.y - floorSurfaceY,
     };
   });
-  const tick = new Vector3(0, 0.036, 0);
-  const rulers = terminals.flatMap(({ point, projection }) => [
-    [projection, point],
-    ...[projection, point].map((end) => [
-      end.clone().sub(tick),
-      end.clone().add(tick),
+  const tick = new Vector3(0.036, 0, 0);
+  const rulers = [
+    terminals.map(({ projection }) => projection),
+    ...terminals.flatMap(({ point, projection }) => [
+      [projection, point],
+      [projection.clone().sub(tick), projection.clone().add(tick)],
     ]),
-  ]);
-  // 虚线略离表面以避开与简模柜面重合，量尺端点仍取实际配置坐标。
-  const corners = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ].map(
-    ([sx, sy]) =>
-      new Vector3(x + (sx * width) / 2, y + (sy * height) / 2, faceZ + 0.003),
-  );
-  const outline = corners.flatMap((corner, index) =>
-    dashedEdge(corner, corners[(index + 1) % corners.length]),
-  );
+  ];
+  const outline = terminals.flatMap(({ kind, point }) => {
+    const lift = kind === "supply" ? -0.002 : 0.002;
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(
+      ([sx, sz]) =>
+        new Vector3(
+          point.x + (sx * width) / 2,
+          point.y + lift,
+          point.z + (sz * depth) / 2,
+        ),
+    );
+    return corners.flatMap((corner, index) =>
+      dashedEdge(corner, corners[(index + 1) % corners.length]),
+    );
+  });
   return {
     source,
-    faceZ,
     floorY: floorSurfaceY,
+    portSize: [width, depth],
     separation: Math.abs(receiver.point[1] - supply.point[1]),
     terminals,
     rulers,

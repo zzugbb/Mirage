@@ -1,3 +1,7 @@
+import {
+  campusRefrigerantRun,
+  refrigerantLines,
+} from "../cooling-rejection.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -609,6 +613,12 @@ export function CampusScene({
       if (view === "top") {
         if (scope.kind === "building") direction.set(0.06, 0.25, 1);
         else direction.set(0, 1, 0.08);
+      } else if (typeof view === "object" && view.id === "outdoor-heat") {
+        // 从冷凝器百叶侧看过去，斜角同时露出靠墙管口。
+        direction.set(-1, 0.42, 0.82);
+        for (const { offset } of refrigerantLines)
+          for (const point of campusRefrigerantRun(offset).outside)
+            bounds.expandByPoint(new THREE.Vector3(...point));
       } else if (scope.kind === "building") {
         // 露出上段楼梯，同时给桥架与柜顶保留画面间距。
         direction.set(0.31, 0.116, 1);

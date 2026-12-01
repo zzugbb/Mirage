@@ -4,7 +4,9 @@ import {
 } from "../floor-grilles.ts";
 import * as THREE from "three";
 import definition from "../../assets/public/scenes/room-01.json" with { type: "json" };
+import { supplySection } from "../airflow.ts";
 import { entranceOpening } from "../entrance.ts";
+import { coolingAirPorts } from "../cooling-air-unit.ts";
 
 export const roomWallThickness = 0.16;
 export const roomFloorSurfaceY = definition.rendering.floor.surfaceY;
@@ -53,11 +55,12 @@ export function addRoomWallBase(
   sideWall.add(side);
 }
 
-/** 薄地面为格栅留出浅凹开口；不建立架空地板或送风风腔。 */
+/** 架空地板为送风格栅和精密空调底口留出贯通开口。 */
 export function roomFloorGeometry(
   width: number,
   depth: number,
   thickness: number,
+  section = false,
 ) {
   const shape = new THREE.Shape();
   shape.moveTo(-width / 2, -depth / 2);
@@ -65,15 +68,28 @@ export function roomFloorGeometry(
   shape.lineTo(width / 2, depth / 2);
   shape.lineTo(-width / 2, depth / 2);
   shape.closePath();
-  for (const {
-    position: [x, , z],
-  } of floorGrilles) {
+  const openings = [
+    ...floorGrilles.map(({ position: [x, , z] }) => ({
+      x,
+      z,
+      width: grille.width,
+      depth: grille.depth,
+    })),
+    {
+      x: coolingAirPorts.supply[0],
+      z: coolingAirPorts.supply[2],
+      width: definition.airflow.unitPortSize[0],
+      depth: definition.airflow.unitPortSize[1],
+    },
+  ];
+  if (section) openings.push(supplySection);
+  for (const { x, z, width, depth } of openings) {
     const hole = new THREE.Path(),
       y = -z;
-    hole.moveTo(x - grille.width / 2, y - grille.depth / 2);
-    hole.lineTo(x - grille.width / 2, y + grille.depth / 2);
-    hole.lineTo(x + grille.width / 2, y + grille.depth / 2);
-    hole.lineTo(x + grille.width / 2, y - grille.depth / 2);
+    hole.moveTo(x - width / 2, y - depth / 2);
+    hole.lineTo(x - width / 2, y + depth / 2);
+    hole.lineTo(x + width / 2, y + depth / 2);
+    hole.lineTo(x + width / 2, y - depth / 2);
     hole.closePath();
     shape.holes.push(hole);
   }
@@ -131,7 +147,7 @@ export function createRoomFloorMap(width: number, depth: number) {
   return map;
 }
 
-/** 连续地面保持安装高度；接缝仅表达分格，不模拟可拆地板或架空层。 */
+/** 连续地面保持原机柜与门洞安装高度。 */
 export function createRoomFloor(width: number, depth: number) {
   const settings = definition.rendering.floor;
   const floor = new THREE.Mesh(

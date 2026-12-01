@@ -222,6 +222,7 @@ export function ReviewScene({
   onOpenAirflowInstallation,
   airflowVisit,
   airflowResponseActive,
+  airflowResponseReady,
   onCompareAirflow,
   onReturnAirflowEndpoint,
   aisle,
@@ -394,6 +395,7 @@ export function ReviewScene({
   onShowRoomAirflow: () => void;
   onOpenAirflowInstallation?: () => void;
   airflowResponseActive: boolean;
+  airflowResponseReady: boolean;
   onCompareAirflow: (route: AirflowRoute, preserveView: () => void) => void;
   onReturnAirflowEndpoint: () => void;
   aisle?: MaintenanceAisle;
@@ -954,7 +956,7 @@ export function ReviewScene({
           {
             id: "service-rack-mouth",
             text: "柜口基准",
-            position: [area.bounds.maxX, height - 0.13, area.bounds.minZ],
+            position: [area.bounds.maxX, height - 0.13, frontService.mouthZ],
           },
         ];
       return [
@@ -966,7 +968,7 @@ export function ReviewScene({
         {
           id: "service-front-boundary",
           text: "柜前预留 " + area.depth.toFixed(2) + " m",
-          position: [area.bounds.maxX, area.position[1], area.bounds.maxZ],
+          position: [area.bounds.maxX, area.position[1], frontService.edgeZ],
         },
       ];
     }
@@ -982,7 +984,13 @@ export function ReviewScene({
         {
           id: "rear-service-reserve",
           text: "检修预留 " + sweep.area.depth.toFixed(2) + " m",
-          position: [sweep.area.position[0], y, sweep.area.bounds.minZ],
+          position: [
+            sweep.area.position[0],
+            y,
+            sweep.area.direction > 0
+              ? sweep.area.bounds.maxZ
+              : sweep.area.bounds.minZ,
+          ],
         },
       ];
     }
@@ -1059,9 +1067,9 @@ export function ReviewScene({
     visibleAirflow?.routes[0] && (
       <button
         data-airflow-response-entry
-        aria-disabled={!sceneSettled || sceneOffline}
+        aria-disabled={!airflowResponseReady || sceneOffline}
         onClick={() => {
-          if (!sceneSettled || sceneOffline) return;
+          if (!airflowResponseReady || sceneOffline) return;
           const origin = engine.current?.captureRecoveryPose();
           const preserve = () => {
             if (origin && (recoveryPose.current || !engine.current))
@@ -2039,6 +2047,13 @@ export function ReviewScene({
   ]);
   useEffect(() => {
     airflowGeometry.current?.update(visibleAirflow, flowView);
+    const models = engine.current?.models;
+    if (models) {
+      const open = !!visibleAirflow && flowView === "supply";
+      models.floor.visible = !open;
+      models.supplyFloor.visible = open;
+      engine.current?.invalidate();
+    }
   }, [visibleAirflow, flowView, retry]);
   const grilleFront =
     crossing?.kind === "grille-seat" ? crossing.front : undefined;
@@ -2481,7 +2496,7 @@ export function ReviewScene({
                     ? `${slice.orientation === "horizontal" ? "水平切片估计当前高度的进风温度。" : `垂直切片显示${sliceRow!.name}正面 ${sliceSettings.height.min.toFixed(2)}–${sliceSettings.height.max.toFixed(2)} 米高度的进风差异，滑杆调整离柜距离；标签取切面纵向最高估计。俯视时切面呈侧边，可切到前视观察。`}色条仍对应逐台设备。输入为同一时间的有效模拟读数；代表位置按U位中心假设，非独立环境测点。最近位置离线、过期或超出插值范围时留空；不推断机柜排风或整间机房温度。`
                     : presentation.description}
               {visibleAirflow &&
-                " 气流只示意已登记冷却关系的代表路径，当前同向布置不构成封闭冷热通道。端点为制冷单元逻辑代表位置，穿柜方向为配置假设；线条明暗对照冷却输入，不代表风量、风速或排风温度。选中对象可查看对应路径，停机或数据无效对象仅保留静态方向。"}
+                " 冷风经共用地板下空间，从各排柜前格栅送至设备进风侧。柜后热风向上汇入室内回风空间，再进入精密空调顶部。箭头指示样板方向。设备进风读数可按对象查阅，风速、风量及排风温度待计量。"}
             </p>
           </details>
         </div>
@@ -2721,13 +2736,7 @@ export function ReviewScene({
                   data-anchor-position={endpoint.point.join(",")}
                   className={`review-flow-anchor review-airflow-endpoint flow-${endpoint.kind} ${route.animated ? "" : "is-static"}`}
                 >
-                  <b>
-                    {(flowView === "terminals" ||
-                      flowView === "terminal-face") &&
-                    endpoint.kind === "supply"
-                      ? "柜端送风"
-                      : endpoint.label}
-                  </b>
+                  <b>{endpoint.label}</b>
                 </div>
               )),
           )}
@@ -3071,7 +3080,7 @@ export function ReviewScene({
                     ? "局部剖面 · 配置"
                     : "外壳合拢 · 配置"
                   : leakView.floor
-                    ? `制冷单元 · ${assets["cooling-01"] === "ready" ? "贡献模型外观" : assets["cooling-01"] === "failed" ? "加载失败 · 简化柜体" : "简化柜体"}`
+                    ? `制冷单元 · ${assets["cooling-01"] === "ready" ? "下送风精密空调" : assets["cooling-01"] === "failed" ? "加载失败 · 简化柜体" : "简化柜体"}`
                     : undefined
               }
               subject="检漏"
@@ -3494,6 +3503,7 @@ export function ReviewScene({
               {layer === "airflow" && (
                 <AirflowPanel
                   snapshot={airflow}
+                  selectedId={selectedId}
                   coolingModel={assets["cooling-01"]}
                   view={flowView}
                   visit={airflowVisit}

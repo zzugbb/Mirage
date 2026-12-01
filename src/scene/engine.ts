@@ -146,6 +146,8 @@ import { InstallationScene } from "./installation";
 import {
   rackById,
   rackForDevice,
+  rackFacingAngle,
+  rackPoint,
   deviceById,
   deviceHeight,
   installedFrontZ,
@@ -429,7 +431,7 @@ export class SceneEngine {
       new THREE.ShadowMaterial({ opacity: 0.25 }),
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.3;
+    ground.position.y = definition.airflow.plenumBottom - 0.18;
     ground.receiveShadow = true;
     this.roomGround.add(ground);
     this.roomGround.add(createRoomGrid());
@@ -964,6 +966,7 @@ export class SceneEngine {
       width,
       height,
       rect,
+      rackById(this.rangeObservation.range.rackId)?.facing,
     );
     this.targetPosition.copy(fit.position);
     this.targetLook.copy(fit.target);
@@ -981,6 +984,7 @@ export class SceneEngine {
   onSliceView: (active: boolean) => void = () => {};
   private sliceObservation?: {
     plane: boolean;
+    facing: number;
     targets: THREE.Vector3[];
     key: string;
     previous: ObservationMemory;
@@ -994,12 +998,12 @@ export class SceneEngine {
   }
   observeSlice(context: SliceDeviceInspection) {
     if (!context.point) return;
-    this.startSliceView(sliceViewPoints(context), false);
+    this.startSliceView(sliceViewPoints(context), false, context.facing);
   }
   observeSlicePlane(slice: TemperatureSlice) {
     this.startSliceView(slicePlanePoints(slice), true);
   }
-  private startSliceView(targets: THREE.Vector3[], plane: boolean) {
+  private startSliceView(targets: THREE.Vector3[], plane: boolean, facing = 1) {
     if (this.state.level !== "room" || !targets.length || this.moving) return;
     if (this.sliceObservation?.plane !== plane) this.clearSliceView();
     this.clearNetworkView();
@@ -1016,6 +1020,7 @@ export class SceneEngine {
     this.panelViewport = undefined;
     this.sliceObservation = {
       plane,
+      facing,
       targets,
       key: JSON.stringify(targets),
       previous,
@@ -1033,7 +1038,8 @@ export class SceneEngine {
     this.onSlicePlaneView(plane);
   }
   updateSliceView(context: SliceDeviceInspection | null) {
-    if (this.sliceObservation?.plane) return;
+    if (!this.sliceObservation || this.sliceObservation.plane) return;
+    if (context) this.sliceObservation.facing = context.facing;
     this.updateSliceTargets(sliceViewPoints(context));
   }
   updateSlicePlane(slice: TemperatureSlice | null) {
@@ -1075,9 +1081,10 @@ export class SceneEngine {
         rect.bottom = bottom;
       }
     }
-    const fit = (
-      this.sliceObservation.plane ? slicePlaneFrame : sliceViewFrame
-    )(this.sliceObservation.targets, width, height, rect);
+    const { plane, facing, targets } = this.sliceObservation;
+    const fit = plane
+      ? slicePlaneFrame(targets, width, height, rect)
+      : sliceViewFrame(targets, width, height, rect, facing);
     this.targetPosition.copy(fit.position);
     this.targetLook.copy(fit.target);
     this.controls.maxDistance = Math.max(45, fit.distance * 1.2);
@@ -1197,7 +1204,7 @@ export class SceneEngine {
       const view = this.networkObservation.view;
       if (view === "observe") this.frameNetworkPatch(this.patchPoints, "iso");
       else if (isPatchGuide(view)) {
-        const center = patchGuideCenter(view).add(this.models.rack.position);
+        const center = this.models.rack.localToWorld(patchGuideCenter(view));
         this.frameNetworkPatch([center], view);
       } else {
         const { start, end } = patchSectionRange(this.patchPoints.length, view);
@@ -1212,6 +1219,7 @@ export class SceneEngine {
       width,
       height,
       rect,
+      rackForDevice(this.networkObservation.sourceId).facing,
     );
     this.targetPosition.copy(fit.position);
     this.targetLook.copy(fit.target);
@@ -1233,6 +1241,7 @@ export class SceneEngine {
         : view === "side"
           ? new THREE.Vector3(1, 0.14, 0.15)
           : new THREE.Vector3(0, 0.1, view === "rear" ? -1 : 1);
+    direction.applyQuaternion(this.models.rack.quaternion);
     const fit = observationFrame(
       points,
       direction,
@@ -1365,6 +1374,10 @@ export class SceneEngine {
         !this.powerObservation.paired
         ? this.models.rack.position.x
         : undefined,
+      this.state.level !== "room"
+        ? rackForDevice(this.state.deviceId).facing
+        : (rackById(pduById(this.powerObservation.sourceId)?.rackId ?? "")
+            ?.facing ?? rackForDevice(this.powerObservation.sourceId).facing),
     );
     this.targetPosition.copy(fit.position);
     this.targetLook.copy(fit.target);
@@ -1928,31 +1941,27 @@ export class SceneEngine {
     this.frontServiceFrame = { area, deviceY, chassisDepth };
     const { width, height, rect } = this.observationViewport();
     const { minX, maxX, minZ, maxZ } = area.bounds;
+    const { direction } = area;
+    const mouth = direction > 0 ? minZ : maxZ;
+    const edge = direction > 0 ? maxZ : minZ;
+    const extended = mouth + direction * definition.rack.motion.trayTravel;
     const points =
       chassisDepth !== undefined
         ? [deviceY - 0.2, deviceY + 0.22].flatMap((y) => [
-            new THREE.Vector3(maxX, y, minZ - chassisDepth),
-            new THREE.Vector3(
-              maxX,
-              y,
-              minZ + definition.rack.motion.trayTravel,
-            ),
-            new THREE.Vector3(
-              area.position[0],
-              y,
-              minZ + definition.rack.motion.trayTravel,
-            ),
+            new THREE.Vector3(maxX, y, mouth - direction * chassisDepth),
+            new THREE.Vector3(maxX, y, extended),
+            new THREE.Vector3(area.position[0], y, extended),
           ])
         : [minX, maxX].flatMap((x) => [
-            new THREE.Vector3(x, area.position[1], maxZ),
-            new THREE.Vector3(x, area.position[1], minZ),
-            new THREE.Vector3(x, Math.max(0.85, deviceY + 0.18), minZ),
+            new THREE.Vector3(x, area.position[1], edge),
+            new THREE.Vector3(x, area.position[1], mouth),
+            new THREE.Vector3(x, Math.max(0.85, deviceY + 0.18), mouth),
           ]);
     const fit = observationFrame(
       points,
       chassisDepth === undefined
-        ? new THREE.Vector3(0.78, 0.67, 1)
-        : new THREE.Vector3(1, 0.31, 0.46),
+        ? new THREE.Vector3(0.78, 0.67, direction)
+        : new THREE.Vector3(1, 0.31, 0.46 * direction),
       width,
       height,
       rect,
@@ -1971,13 +1980,21 @@ export class SceneEngine {
     const points = [minX, maxX].flatMap((x) => [
       new THREE.Vector3(x, area.position[1], minZ),
       new THREE.Vector3(x, area.position[1], maxZ),
-      new THREE.Vector3(x, area.position[1] + definition.rack.size[1], maxZ),
+      new THREE.Vector3(
+        x,
+        area.position[1] + definition.rack.size[1],
+        area.direction > 0 ? minZ : maxZ,
+      ),
     ]);
     // 从相对门扇一侧看向插座，给图例和门扇自由边留出画面。
     const margin = Math.min(rect.left, width * 0.18);
     const fit = observationFrame(
       points,
-      new THREE.Vector3(-Math.sign(hingeX - area.position[0]) * 0.32, 0.5, -1),
+      new THREE.Vector3(
+        -Math.sign(hingeX - area.position[0]) * 0.32,
+        0.5,
+        area.direction,
+      ),
       width,
       height,
       { ...rect, right: width - margin },
@@ -2267,11 +2284,13 @@ export class SceneEngine {
     if (this.models.rack.userData.entityId !== rack.id)
       this.presentation.resetRearDoor();
     this.models.rack.position.fromArray(rack.position);
+    const yaw = rackFacingAngle(rack);
+    this.models.rack.rotation.y = yaw;
+    this.models.server.rotation.y = yaw;
+    this.models.bench.rotation.y = yaw;
     this.models.patchGuides.visible = patchSettings.rackIds.includes(rack.id);
-    this.models.bench.position.set(
-      rack.position[0],
-      0,
-      rack.position[2] + definition.inspectionBench.frontOffset,
+    this.models.bench.position.fromArray(
+      rackPoint(rack, [0, 0, definition.inspectionBench.frontOffset]),
     );
     this.presentation.workbench.copy(this.models.bench.position);
     const model = modelForDevice(state.deviceId);
@@ -2314,12 +2333,12 @@ export class SceneEngine {
     this.models.server.userData.entityId = state.deviceId;
     this.models.railMount.position.y = this.models.rackSlide.position.y =
       deviceHeight(state.deviceId) - definition.server.position[1];
-    this.presentation.mounted.set(
-      rack.position[0],
-      deviceHeight(state.deviceId),
-      rack.position[2] +
-        installedFrontZ -
-        modelForDevice(state.deviceId).depth / 2,
+    this.presentation.mounted.fromArray(
+      rackPoint(rack, [
+        0,
+        deviceHeight(state.deviceId),
+        installedFrontZ - modelForDevice(state.deviceId).depth / 2,
+      ]),
     );
   }
   objectFor(id: string) {
@@ -2658,13 +2677,16 @@ export class SceneEngine {
         ? Math.PI * 0.65
         : Math.PI / 2 - 0.03;
     this.interior = view === "interior" && level === "room";
-    this.controls.minAzimuthAngle = this.interior ? -0.65 : -Infinity;
-    this.controls.maxAzimuthAngle = this.interior ? 0.65 : Infinity;
+    // 机房全景从通道端起看，同时允许拖到另一敞开侧的正面。
+    this.controls.minAzimuthAngle = this.interior ? 0 : -Infinity;
+    this.controls.maxAzimuthAngle = this.interior
+      ? Math.PI / 2 + 0.95
+      : Infinity;
     if (this.interior) {
       const [width, height, depth] = definition.room.size;
       const edge = definition.room.wallThickness / 2;
       this.targetLook.set(0, 0.85, 0);
-      const direction = new THREE.Vector3(8.8, 7.65, 12).normalize();
+      const direction = new THREE.Vector3(8.8, 8.9, 12).normalize();
       const points: number[][] = [];
       for (const x of [-width / 2 - edge, width / 2 + edge]) {
         for (const z of [-depth / 2 - edge, depth / 2 + edge]) {
@@ -2825,6 +2847,19 @@ export class SceneEngine {
                   ? [-0.58, 0.65, 1.22]
                   : [0.85, 0.85, 1.05]) as [number, number, number]),
     ).normalize();
+    const cameraRack =
+      level !== "room"
+        ? rackForDevice(this.state.deviceId)
+        : focus
+          ? (rackById(this.state.selected) ??
+            (deviceById(this.state.selected)
+              ? rackForDevice(this.state.selected)
+              : undefined))
+          : undefined;
+    if (cameraRack && view !== "top") {
+      direction.x *= cameraRack.facing;
+      direction.z *= cameraRack.facing;
+    }
     if (level === "device" && focus && view === "iso" && object) {
       const part = partsForDevice(this.state.deviceId).find(
         (part) => part.id === this.state.selected,
@@ -2882,13 +2917,14 @@ export class SceneEngine {
     if (wholeRack) {
       const [width, height, depth] = definition.rack.size;
       const rack = this.models.rack.position;
+      const { facing } = rackForDevice(this.state.deviceId);
       center.copy(rack);
       center.y += height / 2;
       // 柜门占整高，伸出的导轨仅占所选 U 位；不为上方的空角预留导轨行程。
       for (const x of [-width / 2, width / 2])
         for (const y of [0, height + 0.03])
           for (const z of [-depth / 2 - width / 2, depth / 2 + width])
-            framingPoints.push(new THREE.Vector3(x, y, z).add(rack));
+            framingPoints.push(new THREE.Vector3(x, y, z * facing).add(rack));
       const dialRadius =
         dialBearingRadius *
         definition.rendering.inspectionStudio.dialWidthScale;
@@ -2909,7 +2945,7 @@ export class SceneEngine {
             new THREE.Vector3(
               rack.x + x,
               mounted.y + dy,
-              rack.z + depth / 2 + definition.rack.motion.trayTravel,
+              rack.z + facing * (depth / 2 + definition.rack.motion.trayTravel),
             ),
           );
     }
@@ -3657,8 +3693,6 @@ export class SceneEngine {
     }
     if (this.state.playing && !this.reducedMotion && frame.ready)
       for (const rotor of this.models.rotors) rotor.rotation.z += delta * 2.4;
-    if (this.state.playing && !this.reducedMotion && this.models.room.visible)
-      for (const fan of this.models.fans) fan.rotation.y += delta * 1.5;
     if (this.interior || this.state.level === "rack") {
       const angle = this.controls.getAzimuthalAngle();
       const limit = this.interior ? 0.64 : 0.85;

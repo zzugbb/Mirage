@@ -1,6 +1,6 @@
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
 import type { AppState } from "./domain.ts";
-import { rackById, rackForDevice } from "./installation.ts";
+import { rackById, rackForDevice, rackPoint } from "./installation.ts";
 import {
   pduById,
   pduOutletOffsetY,
@@ -61,14 +61,14 @@ export function pduMountInspection(
   )
     return null;
   const { plate, spacer } = pduMountBoxes(pdu.feed, offset);
-  const [rx, ry, rz] = rackById(pdu.rackId)!.position;
+  const rack = rackById(pdu.rackId)!;
   const side = Math.sign(spacer.position[0]);
   const face = (box: MountBox) => ({
-    center: [
-      rx + side * mountSettings.sideInnerX,
-      ry + box.position[1],
-      rz + box.position[2],
-    ] as PowerPoint,
+    center: rackPoint(rack, [
+      side * mountSettings.sideInnerX,
+      box.position[1],
+      box.position[2],
+    ]),
     depth: box.size[2],
   });
   return {

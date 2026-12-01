@@ -13,13 +13,14 @@ export type MaintenanceArea = {
   rackName: string;
   kind: "front" | "rear";
   title: string;
+  direction: number;
   depth: number;
   width: number;
   position: [number, number, number];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 };
 
-/** 仅表示配置预留范围。当前机柜正面朝 +Z；不把空地推断为可通行净距。 */
+/** 从机柜实际朝向推导配置预留范围。 */
 export function maintenanceAreas(rackId: string): MaintenanceArea[] {
   const rack = rackById(rackId);
   if (!rack) return [];
@@ -29,14 +30,15 @@ export function maintenanceAreas(rackId: string): MaintenanceArea[] {
       kind === "front"
         ? maintenanceSettings.frontDepth
         : maintenanceSettings.rearDepth;
+    const direction = rack.facing * (kind === "front" ? 1 : -1);
     const z =
-      rack.position[2] +
-      (kind === "front" ? 1 : -1) * (definition.rack.size[2] / 2 + depth / 2);
+      rack.position[2] + direction * (definition.rack.size[2] / 2 + depth / 2);
     return {
       id: `${rack.id}-maintenance-${kind}`,
       rackId: rack.id,
       rackName: rack.name,
       kind,
+      direction,
       title: kind === "front" ? "柜前操作范围" : "柜后检修范围",
       depth,
       width,
@@ -88,7 +90,7 @@ export function maintenanceGrilles(area: MaintenanceArea) {
 }
 export type MaintenanceGrille = ReturnType<typeof maintenanceGrilles>[number];
 
-// 当前样板同向朝 +Z。只比较柜宽投影重合、双方各自只有一个对柜的跨排位置。
+// 只比较柜宽投影重合、双方各自只有一个对柜的跨排位置。
 const alignedRacks = (rack: (typeof racks)[number]) =>
   racks.filter(
     (other) =>
@@ -107,8 +109,8 @@ const aisles = racks.flatMap((lower) => {
     alignedRacks(upper).length !== 1
   )
     return [];
-  const [front] = maintenanceAreas(lower.id);
-  const [, rear] = maintenanceAreas(upper.id);
+  const front = maintenanceAreas(lower.id)[lower.facing === 1 ? 0 : 1];
+  const rear = maintenanceAreas(upper.id)[upper.facing === -1 ? 0 : 1];
   const startZ = front.bounds.maxZ,
     endZ = rear.bounds.minZ;
   return [

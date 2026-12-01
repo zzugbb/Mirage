@@ -79,8 +79,9 @@ test("八柜全部样板跳线按同一弧长顺序分段，实线与遮挡虚�
       ] as const;
       for (const [section, meters] of projections)
         assert.ok(
-          Math.abs(patchSectionOffsetMm(points, section) - meters * 1000) <
-            0.001,
+          Math.abs(
+            patchSectionOffsetMm(points, section) - Math.abs(meters) * 1000,
+          ) < 0.001,
         );
     }
   }
@@ -381,7 +382,13 @@ test("八柜的 128 条服务器分支从各机型网卡区引出，再从侧壁
         ...assets,
         [model.id]: load,
       })!;
-      const local = points.map((p) => p.clone().sub(origin));
+      const facing = rackForDevice(link.source).facing;
+      const local = points.map((p) =>
+        p
+          .clone()
+          .sub(origin)
+          .multiply(new Vector3(facing, 1, facing)),
+      );
       assert.ok(Math.abs(local[0].x - panel.center[0]) < 1e-8);
       assert.ok(
         Math.abs(local[0].y - deviceHeight(link.source) - panel.center[1]) <

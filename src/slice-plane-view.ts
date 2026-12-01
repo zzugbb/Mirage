@@ -30,7 +30,7 @@ export function slicePlanePoints(slice: TemperatureSlice | null) {
         new Vector3(
           rack.position[0],
           rack.position[1] + y,
-          rack.position[2] + definition.rack.size[2] / 2,
+          rack.position[2] + (rack.facing * definition.rack.size[2]) / 2,
         ),
       );
   return points;
@@ -45,7 +45,7 @@ export function slicePlaneFrame(
   // 同向双排样板从上方看向柜前，后排视线越过前排，仍保留真实深度遮挡。
   return observationFrame(
     points,
-    new Vector3(0, 0.85, 1),
+    new Vector3(0.12, 2.1, -(Math.sign(points[0]?.z) || 1)),
     width,
     height,
     rect,

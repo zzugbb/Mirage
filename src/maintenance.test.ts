@@ -26,13 +26,16 @@ test("维护范围绑定稳定机柜身份，按正面方向布置，未知对�
     assert.equal(front.rackId, rack.id);
     assert.equal(rear.rackId, rack.id);
     assert.equal(front.rackName, rack.name);
-    assert.ok(
-      front.bounds.minZ >=
-        rack.position[2] + definition.rack.size[2] / 2 - 1e-8,
-    );
-    assert.ok(
-      rear.bounds.maxZ <= rack.position[2] - definition.rack.size[2] / 2 + 1e-8,
-    );
+    for (const area of [front, rear]) {
+      const edge = area.direction > 0 ? area.bounds.minZ : area.bounds.maxZ;
+      assert.ok(
+        Math.abs(
+          edge -
+            rack.position[2] -
+            (area.direction * definition.rack.size[2]) / 2,
+        ) < 1e-8,
+      );
+    }
     assert.equal(
       front.width,
       definition.rack.size[0] + maintenanceSettings.sidePadding * 2,
@@ -84,11 +87,11 @@ test("柜前预留覆盖当前门扇扫掠及导轨抽出投影，不把预留�
     angle++
   ) {
     const radians = (angle * Math.PI) / 180;
-    const x = rack.position[0] - width / 2 + width * Math.cos(radians);
+    const x =
+      rack.position[0] + rack.facing * (-width / 2 + width * Math.cos(radians));
     const z =
       rack.position[2] +
-      definition.rack.size[2] / 2 +
-      width * Math.sin(radians);
+      rack.facing * (definition.rack.size[2] / 2 + width * Math.sin(radians));
     assert.ok(x >= front.bounds.minX && x <= front.bounds.maxX);
     assert.ok(z >= front.bounds.minZ - 1e-8 && z <= front.bounds.maxZ);
   }

@@ -7,8 +7,6 @@ import {
 } from "./door-sweep.ts";
 import { maintenanceAisle } from "./maintenance.ts";
 import type { FrontServiceInspection } from "./front-service.ts";
-import { pdus } from "./power-config.ts";
-import { pduDoorLeaf } from "./rear-service.ts";
 
 export type RearDoorPosition = DoorReference | "closed";
 
@@ -19,25 +17,25 @@ export function chassisDoorGap(
   side: RearLeafSide,
 ) {
   const aisle = maintenanceAisle(service.area.rackId);
-  if (!aisle || aisle.front.rackId !== service.area.rackId) return null;
-  const rear = maintenanceDoorSweep(aisle.rear);
+  if (!aisle) return null;
+  const aisleSide =
+    aisle.front.rackId === service.area.rackId ? aisle.front : aisle.rear;
+  if (aisleSide.kind !== "front") return null;
+  const peer =
+    aisle.front.rackId === service.area.rackId ? aisle.rear : aisle.front;
+  const rear = maintenanceDoorSweep(peer);
   const angle = rear[position].angle;
   const leaves = rear.leaves.map((leaf) => ({
     leaf,
     hinge: { x: leaf.hingeX, z: leaf.hingeZ },
     tip: doorTip(leaf, angle),
-    side: leaf.hingeX > aisle.rear.position[0] ? "left" : "right",
+    side: leaf.hingeX > peer.position[0] ? "left" : "right",
   }));
-  const selected = leaves.find((l) => l.side === side)!;
+  const selected = leaves.find((l) => l.side === side) ?? leaves[0];
   const [cx] = service.area.position;
   const half = definition.server.size[0] / 2;
   const left = { x: cx - half, z: service.frontZ },
     right = { x: cx + half, z: service.frontZ };
   const gap = doorBaselineGap([left, right], [selected.hinge, selected.tip]);
-  const pdu = pdus.find(
-    (p) =>
-      p.rackId === rear.area.rackId &&
-      pduDoorLeaf(rear, p.id).leaf === selected.leaf,
-  );
-  return { aisle, left, right, leaves, selected, angle, pdu, gap };
+  return { aisle, peer, left, right, leaves, selected, angle, gap };
 }

@@ -4,8 +4,9 @@ import {
   type OpposedDoorGap,
   type RearLeafSide,
 } from "../aisle-door-gap";
-import type { DoorSweep } from "../door-sweep";
+import { maintenanceDoorSweep, type DoorSweep } from "../door-sweep";
 import { pdus, pduName } from "../power-config";
+import { maintenanceAreas } from "../maintenance";
 import { pduDoorLeaf } from "../rear-service";
 
 export function AisleDoorDetails({
@@ -25,6 +26,7 @@ export function AisleDoorDetails({
   ready: boolean;
   onOpenPdu?: (id: string) => void;
 }) {
+  const [first, second] = sweeps.map(({ area }) => area.rackName.split(" ")[0]);
   return (
     <div className="aisle-door-check">
       <label>
@@ -35,24 +37,30 @@ export function AisleDoorDetails({
         >
           <option value="peak">扫掠最大进深</option>
           <option value="open">配置全开位置</option>
-          <option value="front-open">前门全开 · 后门合拢</option>
-          <option value="rear-open">前门合拢 · 后门全开</option>
+          <option value="front-open">
+            {first} 全开 · {second} 合拢
+          </option>
+          <option value="rear-open">
+            {first} 合拢 · {second} 全开
+          </option>
           <option value="closed">两柜门扇合拢</option>
         </select>
       </label>
-      <label>
-        量至对侧后门
-        <select
-          value={gap.side}
-          onChange={(e) => onSide(e.target.value as RearLeafSide)}
-        >
-          <option value="right">柜后右扇</option>
-          <option value="left">柜后左扇</option>
-        </select>
-      </label>
+      {gap.rear.leaves.length > 1 && (
+        <label>
+          量取对侧门扇
+          <select
+            value={gap.side}
+            onChange={(e) => onSide(e.target.value as RearLeafSide)}
+          >
+            <option value="right">右扇</option>
+            <option value="left">左扇</option>
+          </select>
+        </label>
+      )}
       <p>
-        前门至{gap.side === "left" ? "左" : "右"}后扇的基准线最短间距{" "}
-        <b>{gap.distance.toFixed(3)} m</b>。两端短刻线标出地面量取位置。
+        两柜门扇基准线最短间距 <b>{gap.distance.toFixed(3)} m</b>
+        。两端短刻线标出地面量取位置。
       </p>
       {sweeps.map((sweep) => {
         const ref = aisleDoorPose(sweep, position);
@@ -76,12 +84,9 @@ export function AisleDoorDetails({
         pdus
           .filter((pdu) => pdu.rackId === gap.rear.area.rackId)
           .map((pdu) => {
-            const placement = pduDoorLeaf(gap.rear, pdu.id);
-            const context =
-              placement.side +
-              (placement.leaf.hingeX === gap.leaf.hingeX
-                ? " · 当前量取侧"
-                : "");
+            const sweep = maintenanceDoorSweep(maintenanceAreas(pdu.rackId)[1]);
+            const { side } = pduDoorLeaf(sweep, pdu.id);
+            const context = `柜后检修 · ${side}`;
             const name = "开后门核对 " + pduName(pdu.id) + " ↗";
             return (
               <button

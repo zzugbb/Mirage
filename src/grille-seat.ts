@@ -143,7 +143,7 @@ export function grilleSeatInspection(
           },
           {
             id: "grille-seat-middle",
-            title: removed ? "浅凹背衬" : "横条",
+            title: removed ? "送风开口" : "横条",
             point: middle,
           },
         ],

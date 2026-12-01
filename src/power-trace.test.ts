@@ -167,7 +167,7 @@ test("四种机型追踪到本端电源，抽出随位移、结构展示不残�
       Math.abs(
         extended.paths[0].points.at(-1)![2] -
           mounted.paths[0].points.at(-1)![2] -
-          0.58,
+          0.58 * rackForDevice(device.id).facing,
       ) < 1e-6,
     );
     const state = { ...rack, level: "device" as const };

@@ -6683,12 +6683,11 @@
   vertical-align: middle;
   border-top: 2px solid var(--flow-supply);
 }
-.airflow-path-key span:nth-child(2)::before {
+.airflow-path-key .airflow-key-intake::before {
   border-color: var(--flow-through);
 }
-.airflow-path-key span:last-child::before {
+.airflow-path-key .airflow-key-return::before {
   border-color: var(--flow-return);
-  border-top-style: dashed;
 }
 .workspace-ui .airflow-panel-actions {
   display: flex;
@@ -6700,7 +6699,6 @@
   align-items: center;
   gap: 5px;
 }
-.airflow-overlay-row,
 .workspace-ui .airflow-panel + .review-slice-heading {
   display: flex;
   align-items: center;
@@ -6737,27 +6735,17 @@
 .workspace-ui[data-layer="airflow"] .review-slice-controls > button {
   grid-column: 1 / -1;
 }
-.workspace-ui .airflow-details .review-flow-explanation {
-  border: 0;
-  padding: 0;
+.workspace-ui .airflow-temperature-tools {
+  font-size: 11px;
 }
-.airflow-endpoint-picker {
-  display: flex;
-  margin: 6px 0 10px;
-  border-bottom: 1px solid var(--study-line);
+.workspace-ui .airflow-temperature-tools summary {
+  cursor: pointer;
+  color: var(--muted);
 }
-.workspace-ui .airflow-endpoint-picker button {
-  flex: 1 1 auto;
-  white-space: nowrap;
-  padding: 4px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
+.workspace-ui .airflow-temperature-tools[open] > label {
+  margin: 5px 0;
 }
-.workspace-ui .airflow-endpoint-picker button[aria-pressed="true"] {
-  border-color: var(--study-accent);
-  background: #88b7bd12;
-}
-.workspace-ui .airflow-endpoint-reading p {
+.workspace-ui .airflow-details > p {
   margin: 4px 0;
 }
 .workspace-ui .airflow-details .airflow-endpoint-actions {

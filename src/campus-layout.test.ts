@@ -121,9 +121,19 @@ test("园区建筑入口、道路和室外设施使用连贯的配置边界", ()
   const building = campusById("building-a")!;
   for (const zone of site.zones) {
     const { origin, size } = campusById(zone.id)!;
-    assert.ok(
-      origin[0] - size[0] / 2 > building.origin[0] + building.size[2] / 2,
-    );
+    const wallOffset = building.size[2] / 2;
+    if (zone.kind === "heat") {
+      assert.ok(origin[0] + size[0] / 2 < building.origin[0] - wallOffset);
+      assert.ok(
+        Math.abs(
+          zone.access.center[1] +
+            zone.access.depth / 2 -
+            (site.mainRoad.center[1] - site.mainRoad.depth / 2),
+        ) < 1e-8,
+      );
+    } else {
+      assert.ok(origin[0] - size[0] / 2 > building.origin[0] + wallOffset);
+    }
     assert.ok(Math.abs(origin[0]) + size[0] / 2 < campus.size[0] / 2);
     assert.ok(Math.abs(origin[2]) + size[2] / 2 < campus.size[2] / 2);
     assert.ok(zone.access.width > 0 && zone.access.depth < size[2]);
@@ -134,7 +144,7 @@ test("园区建筑入口、道路和室外设施使用连贯的配置边界", ()
   const heat = campusById("outdoor-heat")!;
   const driveway = site.zones.find(({ id }) => id === yard.id)!.access;
   assert.ok(
-    yard.origin[2] - yard.size[2] / 2 > heat.origin[2] + heat.size[2] / 2,
+    yard.origin[0] - yard.size[0] / 2 > heat.origin[0] + heat.size[0] / 2,
   );
   assert.ok(apron.center[0] - apron.width / 2 === point[0]);
   assert.ok(

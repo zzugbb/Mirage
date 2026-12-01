@@ -780,18 +780,18 @@
     "opacity": 0.83
   },
   "airflow": {
-    "model": "representative-airflow-v1",
-    "description": "当前同向机柜布置的代表送风、穿柜与上方回风路径假设，非封闭冷热通道、风口识别、实测风量、流速或CFD",
+    "model": "raised-floor-downflow-v2",
+    "description": "下送风精密空调、架空地板送风层及同向机柜的代表风路。机组顶部回风采用室内开放路径。",
     "modelDirections": {
       "server-1u": "front-to-rear-assumed",
       "server-2u": "front-to-rear-assumed",
       "switch-1u": "front-to-rear-assumed",
       "storage-4u": "front-to-rear-assumed"
     },
-    "supplyOffset": [0, -0.65, 0.45],
-    "returnOffset": [0, 0.8, 0.45],
+    "plenumBottom": -0.335,
+    "supplyHeight": -0.17,
+    "unitPortSize": [0.80, 0.44],
     "serviceAisleX": -4.7,
-    "supplyHeight": 0.16,
     "returnHeight": 2.65,
     "rearApproach": 0.45,
     "faceClearance": 0.08,
@@ -931,7 +931,7 @@
       "name": "制冷单元",
       "position": [
         -5.6,
-        0.95,
+        0.9945,
         -4.8
       ],
       "size": [
@@ -940,8 +940,8 @@
         0.65
       ],
       "color": "#8faeb9",
-      "focus": { "direction": [0.22, 0.27, 1], "distance": 4.8 },
-      "modelRotationYDegrees": 180
+      "focus": { "direction": [0.22, 0.42, 1], "distance": 4.8 },
+      "modelRotationYDegrees": 0
     },
     {
       "id": "power-01",
@@ -2798,6 +2798,7 @@
           0,
           1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2808,6 +2809,7 @@
           0,
           1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2818,6 +2820,7 @@
           0,
           1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2828,6 +2831,7 @@
           0,
           1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2838,6 +2842,7 @@
           0,
           -1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2848,6 +2853,7 @@
           0,
           -1.8
         ],
+        "facing": 1,
         "role": "计算"
       },
       {
@@ -2858,6 +2864,7 @@
           0,
           -1.8
         ],
+        "facing": 1,
         "role": "计算 / 存储"
       },
       {
@@ -2868,6 +2875,7 @@
           0,
           -1.8
         ],
+        "facing": 1,
         "role": "计算 / 存储"
       }
     ],

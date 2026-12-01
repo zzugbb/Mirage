@@ -210,13 +210,13 @@ export class MaintenanceGeometry {
     const [x, floor] = area.position,
       y = floor + 0.012;
     const side = area.bounds.maxX,
-      end = area.bounds.maxZ;
+      end = inspection.edgeZ;
     const point = (x: number, y: number, z: number) =>
       new THREE.Vector3(x, y, z);
     const shoulder = point(side, height, frontZ),
       foot = point(side, y, frontZ);
     const { rearZ } = inspection;
-    const mouthZ = area.bounds.minZ;
+    const mouthZ = inspection.mouthZ;
     // 在柜体外侧作纵向投影，后沿隐藏在柜内时仍可从柜侧读尺。
     const points =
       inspection.view === "chassis"

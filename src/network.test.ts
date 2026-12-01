@@ -1,3 +1,4 @@
+import { rackForDevice } from "./installation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
@@ -130,7 +131,11 @@ test("场景只标记所选链路端点，支持抽出位移，内部不残留�
     link,
   );
   assert.ok(
-    Math.abs(extended[0].point![2] - before[0].point![2] - 0.58) < 1e-8,
+    Math.abs(
+      extended[0].point![2] -
+        before[0].point![2] -
+        0.58 * rackForDevice("srv-01").facing,
+    ) < 1e-8,
   );
   assert.deepEqual(extended[1].point, before[1].point);
   assert.equal(

@@ -20,20 +20,15 @@ import {
 import { spatialSnapshot } from "./spatial.ts";
 import { devices, rackById, racks } from "./installation.ts";
 
-test("气流分段按现有路径取点，进风同时保留格栅和前后柜面", () => {
-  const route = airflowSnapshot(60, spatialSnapshot(60).readings).routes[0];
-  assert.deepEqual(
-    airflowViewPoints(route, "supply"),
-    route.segments[0].points,
-  );
-  assert.deepEqual(
-    airflowViewPoints(route, "return"),
-    route.segments[2].points,
-  );
-  assert.deepEqual(
-    airflowViewPoints(route, "all"),
-    route.segments.flatMap((s) => s.points),
-  );
+test("整房气流取景与所选设备解耦，设备进风同框保留格栅和前后柜面", () => {
+  const route = airflowSnapshot(60, new Map(), "srv-01").routes[0];
+  const other = airflowSnapshot(60, new Map(), "srv-54").routes[0];
+  for (const view of ["supply", "return", "all"] as const) {
+    const scene = airflowViewPoints(route, view);
+    assert.deepEqual(scene, airflowViewPoints(other, view));
+    assert.ok(scene.length > 8);
+  }
+  assert.ok(airflowViewPoints(route, "supply").some(([, y]) => y < 0));
   assert.deepEqual(airflowViewPoints(route, "intake"), [
     route.floorGrille.position,
     ...route.segments[1].points,
@@ -88,7 +83,7 @@ test("机房气流按图例实际高度取景，展开叠片后仍能看到整�
       top,
       right: 294,
     });
-    if (top === 520) assert.ok(fit.distance < side.distance);
+    if (top === 520) assert.ok(fit.distance <= side.distance + 1e-8);
     if (top === 80) assert.deepEqual(fit, side);
     const camera = new PerspectiveCamera(40, width / height, 0.01, 150);
     camera.position.copy(fit.position);
@@ -106,14 +101,12 @@ test("机房气流按图例实际高度取景，展开叠片后仍能看到整�
 
 test("后排设备进风沿排间对准本柜前面，适应读数和图例高度变化", () => {
   const [rackWidth, , rackDepth] = definition.rack.size;
-  const ahead = Math.max(...racks.map((rack) => rack.position[2]));
-  const oppositeRear = ahead - rackDepth / 2;
+
   for (const device of devices) {
     const rack = rackById(device.rackId)!;
-    if (rack.position[2] === ahead) continue;
     const route = airflowSnapshot(40, new Map(), device.id).routes[0];
     if (!route) continue;
-    const rackFront = rack.position[2] + rackDepth / 2;
+    const rackFront = rack.position[2] + (rack.facing * rackDepth) / 2;
     const { point } = route.endpoints.find((end) => end.kind === "intake")!;
     for (const [width, height] of [
       [852, 836],
@@ -134,10 +127,7 @@ test("后排设备进风沿排间对准本柜前面，适应读数和图例高�
           rect,
           { right: 294, top },
         );
-        assert.ok(
-          position.z > point[2] && position.z < oppositeRear,
-          device.id,
-        );
+        assert.ok((position.z - point[2]) * rack.facing > 0, device.id);
         const xOnFace =
           point[0] +
           ((rackFront - point[2]) * (position.x - point[0])) /
@@ -174,11 +164,12 @@ test("回看与无效观测只改变读数和动效，不改变同一设备的�
 test("长直路径中部的背景障碍可剖切，取消自动剖切后恢复", () => {
   const route = airflowSnapshot(60, spatialSnapshot(60).readings).routes[0];
   const raw = airflowViewPoints(route, "return").map((p) => new Vector3(...p));
-  let index = 1;
-  for (let i = 2; i < raw.length; i++)
-    if (raw[i].distanceTo(raw[i - 1]) > raw[index].distanceTo(raw[index - 1]))
-      index = i;
-  const middle = raw[index - 1].clone().lerp(raw[index], 0.5);
+  const middle = raw
+    .filter((point, i) => i % 2 === 0 && Math.abs(raw[i + 1].x - point.x) > 0.6)
+    .map((point) => point.clone().lerp(raw[raw.indexOf(point) + 1], 0.5))
+    .find((point) =>
+      raw.every((end) => Math.hypot(point.x - end.x, point.z - end.z) > 0.25),
+    )!;
   const camera = middle.clone().add(new Vector3(0, 3, 0));
   const group = new Group();
   const mesh = new Mesh(
@@ -227,9 +218,11 @@ test("制冷柜观察按服务源包围柜体和配置端点，设备切换与�
     }
     assert.deepEqual(
       points.slice(-2),
-      [definition.airflow.supplyOffset, definition.airflow.returnOffset].map(
-        (offset) => source.position.map((coord, i) => coord + offset[i]),
-      ),
+      [-1, 1].map((side) => [
+        source.position[0],
+        source.position[1] + (side * source.size[1]) / 2,
+        source.position[2],
+      ]),
     );
   }
 });

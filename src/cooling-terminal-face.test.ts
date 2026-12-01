@@ -1,23 +1,55 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PerspectiveCamera } from "three";
+import { PerspectiveCamera, Raycaster, Vector3 } from "three";
 import { airflowSnapshot } from "./airflow.ts";
 import { airflowViewFrame } from "./airflow-view.ts";
 import { coolingTerminalFace } from "./cooling-terminal-face.ts";
+import { coolingAirPorts, coolingAirUnit } from "./cooling-air-unit.ts";
+import { createCoolingCabinet } from "./scene/cooling-cabinet.ts";
+import { createRoomFloor } from "./scene/room-surfaces.ts";
+import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
 
 function close(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} / ${expected}`);
 }
 
-test("两排登记支路的逻辑端点沿 Z 轴投到同一配置柜面", () => {
+test("地坪和简模底框共用真实开口，顶部开口两侧有结构", () => {
+  const cabinet = createCoolingCabinet(false);
+  cabinet.position.fromArray(coolingAirUnit.position);
+  cabinet.updateMatrixWorld(true);
+  const floor = createRoomFloor(
+    definition.room.size[0],
+    definition.room.size[2],
+  );
+  floor.updateMatrixWorld(true);
+  const center = new Vector3(...coolingAirPorts.supply);
+  const up = new Vector3(0, 1, 0);
+  const through = new Raycaster(center.clone().addScaledVector(up, -0.2), up);
+  assert.deepEqual(through.intersectObjects([floor, cabinet]), []);
+  const beside = new Raycaster(
+    center.clone().add(new Vector3(0.46, -0.2, 0)),
+    up,
+  );
+  assert.ok(beside.intersectObject(floor).length > 0);
+  const down = new Raycaster(
+    new Vector3(...coolingAirPorts.receiver).add(new Vector3(0.46, 0.2, 0)),
+    up.clone().negate(),
+  );
+  assert.equal(
+    down.intersectObject(cabinet)[0].object.name,
+    "top-return-inlet",
+  );
+});
+
+test("两排支路共用机组底部送风和顶部回风的开口与高度", () => {
   for (const deviceId of ["srv-13", "srv-55"]) {
     const [route] = airflowSnapshot(40, new Map(), deviceId).routes;
     const face = coolingTerminalFace(route);
     assert.ok(face);
     assert.equal(face.source.id, "cooling-01");
-    close(face.faceZ, -4.475);
     close(face.floorY, 0.0445);
-    close(face.separation, 1.45);
+    close(face.separation, 1.9);
+    assert.deepEqual(face.portSize, [0.8, 0.44]);
     assert.deepEqual(
       face.terminals.map(({ kind }) => kind),
       ["supply", "receiver"],
@@ -27,40 +59,24 @@ test("两排登记支路的逻辑端点沿 Z 轴投到同一配置柜面", () =>
         (item) => item.kind === terminal.kind,
       )!;
       assert.deepEqual(terminal.point.toArray(), endpoint.point);
-      assert.deepEqual(terminal.projection.toArray(), [
-        endpoint.point[0],
-        endpoint.point[1],
-        face.faceZ,
-      ]);
-      assert.deepEqual(face.rulers[index * 3], [
+      close(terminal.projection.y, terminal.point.y);
+      close(terminal.heightAboveFloor, [0, 1.9][index]);
+      assert.deepEqual(face.rulers[1 + index * 2], [
         terminal.projection,
         terminal.point,
       ]);
-      close(terminal.heightAboveFloor, [0.2555, 1.7055][index]);
-      close(terminal.offset, 0.125);
     }
-    assert.ok(face.outline.flat().every((point) => point.z > face.faceZ));
+    const heights = Array.from(
+      new Set(face.outline.flat().map((point) => point.y)),
+    );
+    assert.equal(heights.length, 2);
+    close(heights[0], face.floorY - 0.002);
+    close(heights[1], face.floorY + 1.9 + 0.002);
   }
 });
 
-test("柜面偏移保留符号，未登记制冷源或缺少端点时没有量尺", () => {
+test("未登记制冷源或缺少端点时没有量尺", () => {
   const [route] = airflowSnapshot(40, new Map(), "srv-55").routes;
-  const face = coolingTerminalFace(route)!;
-  const moved = coolingTerminalFace({
-    ...route,
-    endpoints: route.endpoints.map((endpoint) =>
-      endpoint.kind === "supply"
-        ? {
-            ...endpoint,
-            point: [endpoint.point[0], endpoint.point[1], face.faceZ - 0.2],
-          }
-        : endpoint,
-    ),
-  });
-  assert.ok(moved);
-  close(moved.terminals[0].offset, -0.2);
-  close(moved.terminals[1].offset, 0.125);
-  close(face.terminals[0].offset, 0.125);
   for (const sourceId of ["unknown", "power-01"]) {
     assert.equal(coolingTerminalFace({ ...route, sourceId }), null);
   }
@@ -75,7 +91,7 @@ test("柜面偏移保留符号，未登记制冷源或缺少端点时没有量�
   }
 });
 
-test("制冷柜送回风取景容纳两种桌面画幅的柜面轮廓与量尺", () => {
+test("制冷柜送回风取景容纳两种桌面画幅的上下风口与量尺", () => {
   const [route] = airflowSnapshot(40, new Map(), "srv-13").routes;
   const face = coolingTerminalFace(route)!;
   for (const [width, height] of [

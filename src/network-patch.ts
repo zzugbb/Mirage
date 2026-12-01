@@ -42,8 +42,8 @@ export function guidesOnPatch(points: Vector3[], sourceId: string) {
   const start = points[span.start],
     end = points[span.start + 1];
   const radius = patchSettings.cableRadius;
-  const x = start.x - rx,
-    z = start.z - rz;
+  const x = (start.x - rx) * rack.facing,
+    z = (start.z - rz) * rack.facing;
   if (
     x - radius <= sideGuides.innerEdgeX + sideGuides.stock ||
     x + radius >= sideGuides.wallX - sideGuides.stock ||
@@ -139,9 +139,13 @@ export function networkPatch(
   const model = modelForDevice(source.deviceId);
   const front = installedFrontZ,
     rear = front - model.depth;
-  const rack = new Vector3(...rackForDevice(source.deviceId).position);
+  const rack = rackForDevice(source.deviceId);
   const point = (x: number, y: number, z: number) =>
-    new Vector3(x, y, z).add(rack);
+    new Vector3(
+      rack.position[0] + x * rack.facing,
+      rack.position[1] + y,
+      rack.position[2] + z * rack.facing,
+    );
   const server = model.category === "server";
   let origin;
   if (server) {

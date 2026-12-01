@@ -110,7 +110,10 @@ test("机柜内同框使用当前安装位与导轨姿态，外柜预览不生�
     );
     assert.ok(
       Math.abs(
-        extended[1].z - closed[1].z - definition.rack.motion.trayTravel,
+        extended[1].z -
+          closed[1].z -
+          rackForDevice(link.deviceId).facing *
+            definition.rack.motion.trayTravel,
       ) < 1e-8,
     );
     assert.deepEqual(extended[0], closed[0]);

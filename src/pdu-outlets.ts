@@ -39,9 +39,9 @@ export function peerOutlet(link: PowerLink) {
   const to = pduOutletPosition(peer.pduId, peer.outlet);
   const rack = rackForDevice(link.deviceId);
   const side = (x: number) =>
-    x > rack.position[0]
+    (x - rack.position[0]) * rack.facing > 0
       ? "柜后左侧"
-      : x < rack.position[0]
+      : (x - rack.position[0]) * rack.facing < 0
         ? "柜后右侧"
         : "柜后中央";
   return {

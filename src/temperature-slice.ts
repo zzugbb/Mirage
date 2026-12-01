@@ -7,6 +7,7 @@ export type IntakeInput = {
   id: string;
   position: [number, number, number];
   front: number;
+  facing?: number;
   temperature: number | null;
 };
 /** 代表位置来自安装定义；所有温度继续来自同一时间快照，不新增环境测点。 */
@@ -15,16 +16,18 @@ export function intakeInputs(
 ): IntakeInput[] {
   return devices.map((device) => {
     const rack = rackForDevice(device.id);
-    const front = rack.position[2] + definition.rack.size[2] / 2;
+    const front =
+      rack.position[2] + (definition.rack.size[2] / 2) * rack.facing;
     const reading = readings.get(device.id);
     return {
       id: device.id,
       position: [
         rack.position[0],
         deviceHeight(device.id),
-        front + sliceSettings.frontOffset,
+        front + sliceSettings.frontOffset * rack.facing,
       ],
       front,
+      facing: rack.facing,
       temperature:
         reading?.quality === "valid" && Number.isFinite(reading.temperature)
           ? reading.temperature
@@ -60,7 +63,7 @@ function evaluateIntake(
     weighted = 0,
     weights = 0;
   for (const input of inputs) {
-    if (position[2] < input.front) continue;
+    if ((position[2] - input.front) * (input.facing ?? 1) < 0) continue;
     const d2 =
       ((position[0] - input.position[0]) / support.x) ** 2 +
       ((position[1] - input.position[1]) / support.y) ** 2 +
@@ -139,7 +142,7 @@ export function localIntakeEvidence(
 
 const xs = racks.map((rack) => rack.position[0]);
 const fronts = racks.map(
-  (rack) => rack.position[2] + definition.rack.size[2] / 2,
+  (rack) => rack.position[2] + (definition.rack.size[2] / 2) * rack.facing,
 );
 export const sliceBounds = {
   minX: Math.min(...xs) - sliceSettings.support.x,
@@ -238,8 +241,8 @@ function sampleSlice(
           rack.position[0],
           plane.height,
           rack.position[2] +
-            definition.rack.size[2] / 2 +
-            sliceSettings.frontOffset,
+            (definition.rack.size[2] / 2 + sliceSettings.frontOffset) *
+              rack.facing,
         ]).temperature,
       );
     } else {
@@ -331,13 +334,14 @@ export function verticalTemperatureSlice(
   const maxX =
     Math.max(...members.map((rack) => rack.position[0])) +
     sliceSettings.support.x;
-  const front = members[0].position[2] + definition.rack.size[2] / 2;
+  const facing = members[0].facing;
+  const front = members[0].position[2] + (definition.rack.size[2] / 2) * facing;
   return sampleSlice(
     inputs,
     inputs,
     { orientation: "vertical", height: null, distance, rowId: row.id },
     {
-      origin: [minX, sliceSettings.height.min, front + distance],
+      origin: [minX, sliceSettings.height.min, front + distance * facing],
       u: [maxX - minX, 0, 0],
       v: [0, sliceSettings.height.max - sliceSettings.height.min, 0],
     },

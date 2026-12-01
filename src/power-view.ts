@@ -82,11 +82,12 @@ export function powerViewFrame(
   rect: FrameRect,
   mountSide?: number,
   openRackCenterX?: number,
+  facing = 1,
 ) {
   if (mountSide)
     return observationFrame(
       points,
-      new Vector3(mountSide, 0.32, -0.78),
+      new Vector3(mountSide * facing, 0.32, -0.78 * facing),
       width,
       height,
       rect,
@@ -107,7 +108,7 @@ export function powerViewFrame(
         ((width - rect.left - rect.right) / height) * Math.tan(Math.PI / 9);
   return observationFrame(
     context,
-    new Vector3(offsetX, 0.18, -1),
+    new Vector3(offsetX, 0.18, -facing),
     width,
     height,
     rect,

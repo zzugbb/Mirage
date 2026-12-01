@@ -51,7 +51,7 @@ test("两处探头仅投影到已登记同排八柜，U 位和安装对象沿用
       assert.deepEqual(pair.points[1].toArray(), [
         rack.position[0],
         probe.position[1],
-        rack.position[2] + frontDoor.hingeZ,
+        rack.position[2] + rack.facing * frontDoor.hingeZ,
       ]);
       close(pair.height, 1.5);
       close(pair.unitBottom!, 1.466825);
@@ -64,7 +64,10 @@ test("两处探头仅投影到已登记同排八柜，U 位和安装对象沿用
       assert.equal(bend.z, outside.z);
       assert.equal(outside.x, front.x);
       assert.ok(
-        racks.every((other) => bend.z > other.position[2] + frontDoor.hingeZ),
+        racks.every(
+          (other) =>
+            (bend.z - other.position[2]) * other.facing > frontDoor.hingeZ,
+        ),
       );
       assert.equal(pair.unitOutline[0].y, pair.unitBottom);
       assert.equal(pair.unitOutline[2].y, pair.unitTop);

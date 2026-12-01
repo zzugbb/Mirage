@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
-import { rackById } from "./installation.ts";
+import { rackById, rackPoint } from "./installation.ts";
 import { inspectRackSpace, type RackUnitRange } from "./rack-space.ts";
 import { observationFrame, type FrameRect } from "./observation-frame.ts";
 
@@ -21,9 +21,7 @@ export function rangeViewPoints(range: RackUnitRange | null, side: RangeView) {
   for (const x of [-size[0] / 2, size[0] / 2 + 0.4])
     for (const u of [range.first - 0.5, range.last + 0.5])
       points.push(
-        new Vector3(x, unitOrigin + u * unitPitch, z).add(
-          new Vector3(...rack.position),
-        ),
+        new Vector3(...rackPoint(rack, [x, unitOrigin + u * unitPitch, z])),
       );
   return points;
 }
@@ -33,10 +31,13 @@ export function rangeViewFrame(
   width: number,
   height: number,
   rect: FrameRect,
+  facing = 1,
 ) {
   return observationFrame(
     points,
-    new Vector3(side === "front" ? 0.12 : -0.12, 0, side === "front" ? 1 : -1),
+    new Vector3(0.12, 0, 1).multiplyScalar(
+      facing * (side === "front" ? 1 : -1),
+    ),
     width,
     height,
     rect,

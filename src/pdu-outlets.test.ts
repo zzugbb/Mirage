@@ -168,7 +168,9 @@ test("168 条输入均按整机找到另一路，柜后安装方位与两侧场�
     assert.equal(peer.heightDifference, Math.abs(a[1] - b[1]));
     assert.deepEqual(
       [peer.fromSide, peer.toSide],
-      a[0] < b[0] ? ["柜后右侧", "柜后左侧"] : ["柜后左侧", "柜后右侧"],
+      (a[0] - b[0]) * rackForDevice(link.deviceId).facing < 0
+        ? ["柜后右侧", "柜后左侧"]
+        : ["柜后左侧", "柜后右侧"],
     );
   }
 });

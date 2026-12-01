@@ -558,10 +558,10 @@ export function roofEntryPlacement(
     offset === undefined
   )
     return null;
-  const x = rack.position[0] + offset;
+  const x = rack.position[0] + rack.facing * offset;
   const fromEnd = cableTraySettings.length / 2 - Math.abs(x - tray.position[0]);
   if (fromEnd < 0) return null;
-  const z = rack.position[2] + rackRoof.entryZ;
+  const z = rack.position[2] + rack.facing * rackRoof.entryZ;
   const side = z < tray.position[2] ? -1 : 1;
   const halfWidth =
     (cableTraySettings.railSpacing + cableTraySettings.railSize[0]) / 2 +
@@ -858,7 +858,7 @@ function roofPduPlacement(entry: RoofEntryView, inspectSupport = false) {
   const ruler = new Vector3(
     inlet.x + side * 0.085,
     center.y,
-    rack.position[2] - definition.rack.size[2] / 2 - 0.03,
+    rack.position[2] - rack.facing * (definition.rack.size[2] / 2 + 0.03),
   );
   const dimensions: RoofPduDimension[] = [
     { axis: "x", ends: [top, corner] },
@@ -940,10 +940,12 @@ export function crossingDirection(pair: FixtureCrossing) {
   if (pair.kind === "tray-support")
     return new Vector3(pair.side * 0.34, 0.12, 1);
   if (pair.kind === "roof-entry") return new Vector3(0.15, 1, -0.36);
-  if (pair.kind === "roof-pdu")
+  if (pair.kind === "roof-pdu") {
+    const { facing } = rackById(pair.pdu.rackId)!;
     return pair.support
-      ? new Vector3(-pair.support.side * 0.14, 0.22, -1)
-      : new Vector3(0, 0.52, -1);
+      ? new Vector3(-pair.support.side * facing * 0.14, 0.22, -facing)
+      : new Vector3(0, 0.52, -facing);
+  }
   if (pair.kind === "smoke-light") {
     // 从开敞一侧略向上观察，避开后墙及同排桥架。
     if (pair.view === "crossing") return new Vector3(0.45, -0.14, 1);

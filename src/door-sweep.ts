@@ -1,4 +1,5 @@
 import definition from "../assets/public/scenes/room-01.json" with { type: "json" };
+import { rackById } from "./installation.ts";
 import type { MaintenanceAisle, MaintenanceArea } from "./maintenance.ts";
 
 export type DoorReference = "peak" | "open";
@@ -32,27 +33,31 @@ export function maintenanceDoorSweep(area: MaintenanceArea) {
   const { frontDoor, rearDoor } = definition.rack.enclosure;
   const motion = definition.rack.motion;
   const front = area.kind === "front";
-  const outward = front ? 1 : -1;
-  const faceZ = front ? area.bounds.minZ : area.bounds.maxZ;
+  const facing = rackById(area.rackId)?.facing ?? 1;
+  const outward = ((front ? 1 : -1) * facing) as 1 | -1;
+  const faceZ = outward > 0 ? area.bounds.minZ : area.bounds.maxZ;
   const x = area.position[0];
   const hingeZ =
     faceZ +
-    (front ? frontDoor.hingeZ - definition.rack.size[2] / 2 : rearDoor.offsetZ);
+    facing *
+      (front
+        ? frontDoor.hingeZ - definition.rack.size[2] / 2
+        : rearDoor.offsetZ);
   const leaves: DoorLeaf[] = front
     ? [
         {
-          hingeX: x + frontDoor.hingeX,
+          hingeX: x + frontDoor.hingeX * facing,
           hingeZ,
           reach: frontDoor.width,
-          closedDirection: 1,
+          closedDirection: facing as 1 | -1,
           outward,
         },
       ]
     : [-1, 1].map((side) => ({
-        hingeX: x + (side * rearDoor.width) / 2,
+        hingeX: x + (side * rearDoor.width * facing) / 2,
         hingeZ,
         reach: (rearDoor.width - rearDoor.seam) / 2,
-        closedDirection: -side,
+        closedDirection: -side * facing,
         outward,
       }));
   const open = front ? motion.doorAngleDegrees : motion.rearDoorAngleDegrees;

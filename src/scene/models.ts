@@ -12,6 +12,9 @@ import definition from "../../assets/public/scenes/room-01.json" with { type: "j
 import { createEquipmentAssembly } from "./equipment-model";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildRoomShell } from "./room";
+import { createCoolingCabinet } from "./cooling-cabinet.ts";
+import { refrigerantLines, roomRefrigerantStub } from "../cooling-rejection.ts";
+import { refrigerantPipe } from "./refrigerant-pipe.ts";
 import { powerSettings, pduOutletOffsetY, pdus } from "../power-config.ts";
 
 export type SceneModel = ReturnType<typeof buildModels>;
@@ -145,14 +148,29 @@ export function buildModels() {
     floorGroup,
     grilles,
     floor,
+    supplyFloor,
   } = buildRoomShell(room, box, glow, text);
   const facilities = new Map<string, THREE.Group>();
-  const fans: THREE.Group[] = [];
   for (const config of definition.facilities) {
     const group = identify(new THREE.Group(), config.id);
     group.position.fromArray(config.position);
     surroundings.add(group);
     facilities.set(config.id, group);
+    if (config.id === "cooling-01") {
+      group.add(createCoolingCabinet(false));
+      const connections = identify(new THREE.Group(), config.id);
+      for (const { id, offset, radius, color } of refrigerantLines)
+        connections.add(
+          refrigerantPipe(
+            `room-refrigerant-${id}`,
+            roomRefrigerantStub(offset),
+            radius,
+            color,
+          ),
+        );
+      surroundings.add(connections);
+      continue;
+    }
     box(group, config.size, [0, 0, 0], config.color, 0.45);
     box(
       group,
@@ -160,39 +178,15 @@ export function buildModels() {
       [0, 0, config.size[2] / 2 + 0.02],
       "#2c4653",
     );
-    if (config.id === "cooling-01") {
-      for (let y = -0.7; y <= 0.7; y += 0.065)
-        box(group, [0.83, 0.022, 0.04], [0, y, 0.36], "#72929f", 0.7);
-      const rotor = new THREE.Group();
-      rotor.position.set(0, 0.96, 0);
-      group.add(rotor);
-      fans.push(rotor);
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.23, 0.016, 8, 32),
-        material("#263e49"),
+    box(group, [0.3, 0.19, 0.04], [0, 0.4, 0.28], "#0e2938");
+    for (let k = -1; k <= 1; k++)
+      glow(
+        group,
+        [0.045, 0.045, 0.025],
+        [k * 0.11, 0.15, 0.3],
+        k === 1 ? "#dfac62" : "#6dd6c0",
       );
-      ring.rotation.x = Math.PI / 2;
-      rotor.add(ring);
-      for (let k = 0; k < 5; k++) {
-        const blade = box(rotor, [0.07, 0.02, 0.2], [0, 0, 0], "#355562");
-        blade.rotation.y = (k * Math.PI * 2) / 5;
-        blade.position.set(
-          Math.sin(blade.rotation.y) * 0.09,
-          0,
-          Math.cos(blade.rotation.y) * 0.09,
-        );
-      }
-    } else {
-      box(group, [0.3, 0.19, 0.04], [0, 0.4, 0.28], "#0e2938");
-      for (let k = -1; k <= 1; k++)
-        glow(
-          group,
-          [0.045, 0.045, 0.025],
-          [k * 0.11, 0.15, 0.3],
-          k === 1 ? "#dfac62" : "#6dd6c0",
-        );
-      box(group, [0.035, 0.3, 0.04], [0.28, -0.05, 0.3], "#abc4ca", 0.8);
-    }
+    box(group, [0.035, 0.3, 0.04], [0.28, -0.05, 0.3], "#abc4ca", 0.8);
   }
   const {
     root: bench,
@@ -416,6 +410,7 @@ export function buildModels() {
     floorGroup,
     grilles,
     floor,
+    supplyFloor,
     shellOccluders,
     rack,
     rackDoor,
@@ -431,7 +426,6 @@ export function buildModels() {
     server,
     facilities,
     fixtures,
-    fans,
     selection,
     parts: assembly.groups,
     initialPartBases: assembly.positions,

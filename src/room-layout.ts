@@ -35,6 +35,7 @@ export type RoomLayoutItem = {
   z: number;
   width: number;
   depth: number;
+  facing?: number;
 };
 /** 与布置图同向：X向右、Z向下，微小Z偏移避免正俯视的上方向退化。 */
 export const roomLayoutCameraDirection = [0, 1, 0.001] as const;
@@ -54,6 +55,7 @@ export const roomLayoutItems: RoomLayoutItem[] = [
     kind: "rack" as const,
     x: rack.position[0],
     z: rack.position[2],
+    facing: rack.facing,
     width: definition.rack.size[0],
     depth: definition.rack.size[2],
   })),

@@ -22,7 +22,10 @@ test("八柜双侧按输入和各自三处支架的登记标高寻找最近支�
   for (const pdu of pdus) {
     const support = roofPduSupport(pdu.id);
     assert.ok(support);
-    const [x, y, z] = rackById(pdu.rackId)!.position;
+    const {
+      facing,
+      position: [x, y, z],
+    } = rackById(pdu.rackId)!;
     const [localX, localY] = powerSettings.layout.positions[pdu.feed];
     const inlet = pduInletPosition(pdu.id);
     const heights = mountSettings.heightOffsets.map(
@@ -55,8 +58,8 @@ test("八柜双侧按输入和各自三处支架的登记标高寻找最近支�
     assert.equal(axis, "y");
     assert.equal(top.x, bottom.x);
     assert.equal(top.z, bottom.z);
-    assert.ok((top.x - x) * support.side > rackWidth / 2);
-    assert.ok(top.z < z - rackDepth / 2);
+    assert.ok((top.x - x) * support.side * facing > rackWidth / 2);
+    assert.ok((top.z - z) * facing < -rackDepth / 2);
     near(top.y, inlet[1]);
     near(bottom.y, support.supportHeight);
     assert.deepEqual(support.points, [
@@ -71,17 +74,20 @@ test("从柜后指向支架标记时命中对应垫块的实际后表面", () =>
   const meshes = createPduMounts();
   for (const pdu of pdus) {
     const support = roofPduSupport(pdu.id)!;
-    meshes.position.fromArray(rackById(pdu.rackId)!.position);
+    const { facing, position } = rackById(pdu.rackId)!;
+    meshes.position.fromArray(position);
+    meshes.rotation.y = facing > 0 ? 0 : Math.PI;
     meshes.updateMatrixWorld(true);
     const point = support.markers[1].point;
-    const origin = point.clone().add(new Vector3(0, 0, -0.5));
-    const hit = new Raycaster(origin, new Vector3(0, 0, 1)).intersectObject(
-      meshes,
-    )[0];
+    const origin = point.clone().add(new Vector3(0, 0, -0.5 * facing));
+    const hit = new Raycaster(
+      origin,
+      new Vector3(0, 0, facing),
+    ).intersectObject(meshes)[0];
     assert.ok(hit);
     assert.equal(hit.object.name, `pdu-spacer-${pdu.feed}`);
     const bounds = new Box3().setFromObject(hit.object);
-    near(point.z, bounds.min.z);
+    near(point.z, facing > 0 ? bounds.min.z : bounds.max.z);
     near(point.y, bounds.getCenter(new Vector3()).y);
     near(hit.point.distanceTo(point), 0);
   }

@@ -18,7 +18,11 @@ test("每组通道按柜前安装位排列，投影与导轨全行程一致，�
   for (const { front, rear } of findMaintenanceAisles("")) {
     const devices = frontServiceDevices(front);
     assert.ok(devices.length);
-    assert.deepEqual(frontServiceDevices(rear), []);
+    assert.ok(
+      frontServiceDevices(rear).every(
+        (device) => device.rackId === rear.rackId,
+      ),
+    );
     assert.deepEqual(
       devices.map((d) => d.startUnit),
       devices.map((d) => d.startUnit).sort((a, b) => a - b),

@@ -29,8 +29,8 @@ export function inletInspection(pair: InletViewPair) {
       rack.position[0],
       deviceHeight(id),
       rack.position[2] +
-        definition.rack.size[2] / 2 +
-        definition.airflow.faceClearance,
+        rack.facing *
+          (definition.rack.size[2] / 2 + definition.airflow.faceClearance),
     );
     const halfHeight =
       (modelForDevice(id).units * definition.rack.unitPitch - 0.003) / 2;
@@ -44,6 +44,7 @@ export function inletInspection(pair: InletViewPair) {
       id,
       name: device.name,
       rackId: rack.id,
+      facing: rack.facing,
       location: `${rack.name.split(" ")[0]} / ${unitLabel(id)}`,
       point,
       corners,
@@ -76,37 +77,50 @@ export function inletViewFrame(
   // 从柜前选择不穿过既有柜体的方向；保留深度测试，不透视柜体。
   let best: ReturnType<typeof observationFrame> | undefined,
     score = Infinity;
-  for (const y of [0.35, 0.8, 1.5, 2.5, 4, 6])
-    for (const x of [0, 0.8, -0.8, 1.8, -1.8, 3, -3]) {
-      const fit = observationFrame(
-        inspection.points,
-        new Vector3(x, y, 1),
-        width,
-        height,
-        rect,
-        2.2,
-        0.16,
-      );
-      let blocked = 0;
-      for (const point of inspection.points)
-        for (const box of blockers) {
-          const hit = new Ray(
-            fit.position,
-            point.clone().sub(fit.position).normalize(),
-          ).intersectBox(box, new Vector3());
-          if (
-            hit &&
-            hit.distanceTo(fit.position) <
-              point.distanceTo(fit.position) - 0.001
-          )
-            blocked++;
+  const facing = inspection.devices[0].facing;
+  const sameRow = inspection.devices.every(
+    (device) => device.facing === facing,
+  );
+  const along = sameRow ? [facing, facing * 0.22] : [0, -0.18, 0.18];
+  for (const z of along)
+    for (const y of [0.35, 0.8, 1.5, 2.5, 4, 6])
+      for (const x of [
+        0, 0.12, -0.12, 0.4, -0.4, 0.8, -0.8, 1.8, -1.8, 3, -3,
+      ]) {
+        if (!x && !z) continue;
+        const fit = observationFrame(
+          inspection.points,
+          new Vector3(x, y, z),
+          width,
+          height,
+          rect,
+          2.2,
+          0.16,
+        );
+        let blocked = 0;
+        for (const point of inspection.points)
+          for (const box of blockers) {
+            const hit = new Ray(
+              fit.position,
+              point.clone().sub(fit.position).normalize(),
+            ).intersectBox(box, new Vector3());
+            if (
+              hit &&
+              hit.distanceTo(fit.position) <
+                point.distanceTo(fit.position) - 0.001
+            )
+              blocked++;
+          }
+        const candidate =
+          blocked * 10000 +
+          Number(sameRow) * Math.abs(z - facing) +
+          y * 2 +
+          Math.abs(x) +
+          fit.distance * 0.01;
+        if (candidate < score) {
+          best = fit;
+          score = candidate;
         }
-      const candidate =
-        blocked * 10000 + y * 2 + Math.abs(x) + fit.distance * 0.01;
-      if (candidate < score) {
-        best = fit;
-        score = candidate;
       }
-    }
   return best!;
 }

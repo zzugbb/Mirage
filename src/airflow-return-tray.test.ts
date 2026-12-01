@@ -10,29 +10,28 @@ import { buildCableTray } from "./scene/cable-trays.ts";
 const close = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} / ${expected}`);
 
-test("每台设备按既有回风折线核对侧梁，两排结果分别为两根与无交会", () => {
+test("每台设备按既有回风折线核对侧梁，两排在各自柜后抬升后分别跨过两根和零根侧梁", () => {
   for (const { id, rackId } of devices) {
     const route = airflowSnapshot(40, new Map(), id).routes[0];
     assert.equal(route.deviceId, id);
     const result = airflowReturnTray(route);
-    if (!definition.room.cableTrays.rows[0].rackIds.includes(rackId)) {
-      assert.deepEqual(result, {
-        crossings: [],
-        points: [],
-        paths: [],
-        markers: [],
-      });
-      continue;
-    }
-    assert.equal(result.crossings.length, 2);
-    assert.equal(result.markers.length, 2);
-    assert.equal(result.paths.length, 6);
+    const trayIds = definition.room.cableTrays.rows[0].rackIds.includes(rackId)
+      ? ["cable-tray-b", "cable-tray-b"]
+      : [];
+    assert.deepEqual(
+      result.crossings.map((crossing) => crossing.fixtureId),
+      trayIds,
+    );
+    assert.equal(result.markers.length, trayIds.length);
+    assert.equal(result.paths.length, trayIds.length * 3);
     for (const [index, crossing] of result.crossings.entries()) {
-      assert.equal(crossing.fixtureId, "cable-tray-b");
-      assert.equal(crossing.side, index ? -1 : 1);
+      assert.equal(crossing.side, index % 2 ? -1 : 1);
+      const fixture = definition.room.fixtures.find(
+        ({ id }) => id === crossing.fixtureId,
+      )!;
+      close(crossing.path.z, fixture.position[2] + crossing.side * 0.2);
       close(crossing.path.x, -4.7);
       close(crossing.path.y, 2.65);
-      close(crossing.path.z, index ? -2 : -1.6);
       assert.equal(crossing.path.x, crossing.bottom.x);
       assert.equal(crossing.path.z, crossing.bottom.z);
       close(crossing.bottom.y, 3.345);
@@ -60,6 +59,7 @@ test("沿量距线向上拾取两根侧梁的底面与原桥架实例", () => {
   const { crossings, markers } = airflowReturnTray(route);
   assert.equal(crossings.length, 2);
   for (const [index, crossing] of crossings.entries()) {
+    assert.equal(crossing.fixtureId, fixture.id);
     const ray = new Raycaster(crossing.path, new Vector3(0, 1, 0));
     const [hit] = ray.intersectObject(object, true);
     assert.equal(hit.object.name, "tray-ladder");

@@ -1,7 +1,12 @@
 import { inspectRackSpace, type RackUnitRange } from "../rack-space.ts";
 import * as THREE from "three";
 import definition from "../../assets/public/scenes/room-01.json" with { type: "json" };
-import { deviceById, rackById, rackForDevice } from "../installation.ts";
+import {
+  deviceById,
+  rackById,
+  rackForDevice,
+  rackFacingAngle,
+} from "../installation.ts";
 import { modelForDevice, unitLabel } from "../catalog.ts";
 import type { AppState } from "../domain.ts";
 
@@ -93,11 +98,12 @@ export class RackUnitGuide extends THREE.Group {
     const detailedRange =
       state.level === "rack" && span.id.startsWith("range:");
     const dz = camera.z - span.rack.position[2];
-    if (Math.abs(dz) > 0.2) this.rear = dz < 0;
+    if (Math.abs(dz) > 0.2) this.rear = dz * span.rack.facing < 0;
     const key = `${span.rack.id}:${span.id}:${this.rear}:${detailedRange}`;
     if (this.key === key) return;
     this.key = key;
     this.position.fromArray(span.rack.position);
+    this.rotation.y = rackFacingAngle(span.rack);
     // 正面避开左侧开启的前门；后面沿同一侧安装边界观察。
     const side = 1;
     const x = side * (definition.rack.size[0] / 2 + 0.12);

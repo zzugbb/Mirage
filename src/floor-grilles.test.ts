@@ -10,8 +10,8 @@ import {
 } from "./floor-grilles.ts";
 import { createFloorGrilles } from "./scene/floor-grilles.ts";
 import { InspectionBackdrop } from "./scene/inspection-backdrop.ts";
-import { createRoomFloor } from "./scene/room-surfaces.ts";
-import { airflowSnapshot, airflowSettings } from "./airflow.ts";
+import { createRoomFloor, roomFloorGeometry } from "./scene/room-surfaces.ts";
+import { airflowSnapshot, airflowSettings, supplySection } from "./airflow.ts";
 import { AirflowGeometry } from "./scene/airflow.ts";
 import { spatialSnapshot } from "./spatial.ts";
 import { devices, racks } from "./installation.ts";
@@ -108,11 +108,17 @@ test("34 处格栅与全部设备代表路径共用铺设位置，回看不移�
       )!;
       assert.equal(grille, nearestFloorGrille(row.id, rack.position[0]));
       const floor = route.endpoints.find((e) => e.kind === "floor")!.point;
-      assert.deepEqual(floor, [
-        grille.position[0],
+      assert.deepEqual(floor, grille.position);
+      const supply = route.segments[0].points;
+      assert.equal(
+        Math.min(...supply.map((point) => point[1])),
         airflowSettings.supplyHeight,
-        grille.position[2],
-      ]);
+      );
+      assert.ok(
+        supply.some(
+          ([x, y, z]) => x === floor[0] && z === floor[2] && y < floorSurfaceY,
+        ),
+      );
       if (previous) assert.deepEqual(grille, previous);
       previous = grille;
     }
@@ -151,6 +157,36 @@ test("地板为每处格栅留出开口，外围保持原高度、边界和连�
     close(uv.getY(i), (depth / 2 - position.getZ(i)) / depth);
   }
   dispose(floor);
+});
+
+test("只有送风剖面打开共用静压箱，剖口外地板和格栅开口仍在原位", () => {
+  const [width, , depth] = definition.room.size;
+  const floor = createRoomFloor(width, depth);
+  const cut = new THREE.Mesh(
+    roomFloorGeometry(width, depth, definition.rendering.floor.thickness, true),
+    floor.material,
+  );
+  cut.position.copy(floor.position);
+  floor.updateMatrixWorld(true);
+  cut.updateMatrixWorld(true);
+  const down = new THREE.Vector3(0, -1, 0);
+  const ray = new THREE.Raycaster(
+    new THREE.Vector3(supplySection.x, 1, supplySection.z),
+    down,
+  );
+  assert.ok(ray.intersectObject(floor).length);
+  assert.equal(ray.intersectObject(cut).length, 0);
+  const [x, , z] = floorGrilles[0].position;
+  ray.ray.origin.set(x, 1, z);
+  assert.equal(ray.intersectObject(floor).length, 0);
+  assert.equal(ray.intersectObject(cut).length, 0);
+  ray.ray.origin.set(5, 1, 3);
+  close(ray.intersectObject(floor)[0].point.y, floorSurfaceY);
+  close(ray.intersectObject(cut)[0].point.y, floorSurfaceY);
+  floor.geometry.dispose();
+  cut.geometry.dispose();
+  floor.material.map?.dispose();
+  floor.material.dispose();
 });
 
 test("格栅面框与横条齐平、浅凹背衬低于横条，间隙不会被地板填死", () => {
@@ -210,9 +246,9 @@ test("格栅轮廓只跟随当前代表支路，无效数据静态灰显且清�
   const buffer = geometry.floorFrames.instanceMatrix;
   for (const rack of racks) {
     const snapshot = airflowSnapshot(60, spatialSnapshot(60).readings, rack.id);
-    geometry.update(snapshot);
+    geometry.update(snapshot, "intake");
     assert.equal(geometry.floorFrames.count, 4);
-    assert.equal(geometry.endpoints.count, 2);
+    assert.equal(geometry.endpoints.count, 0);
     const grille = snapshot.routes[0].floorGrille;
     const bounds = new THREE.Box3();
     for (let i = 0; i < 4; i++)

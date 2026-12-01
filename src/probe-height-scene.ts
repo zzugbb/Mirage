@@ -30,10 +30,10 @@ export function probeHeightScene(probeId: string, rackId?: string) {
   const front = new Vector3(
     rack.position[0],
     height,
-    rack.position[2] + frontDoor.hingeZ,
+    rack.position[2] + rack.facing * frontDoor.hingeZ,
   );
   // 真正的柜门投影和柜前通道里的尺线分开；主线避过整排关门外廓。
-  const aisle = front.clone().setZ(front.z + 0.085);
+  const aisle = front.clone().setZ(front.z + rack.facing * 0.085);
   const ruler = [probe, probe.clone().setZ(aisle.z), aisle, front];
   const half = frontDoor.width / 2 - 0.038;
   const unitOutline =
@@ -90,7 +90,7 @@ export function probeHeightViewFrame(
   // 朝所有机柜的 +Z 正面看，适度抬高越过前排柜体，不移除中途设备。
   return observationFrame(
     pair.points,
-    new Vector3(0.28, 0.43, 1),
+    new Vector3(0.28, 0.9, pair.rack.facing),
     width,
     height,
     rect,

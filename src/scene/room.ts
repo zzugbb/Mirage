@@ -1,3 +1,4 @@
+import { supplySection } from "../airflow.ts";
 import { createFloorGrilles } from "./floor-grilles.ts";
 import {
   entranceSettings,
@@ -10,6 +11,7 @@ import definition from "../../assets/public/scenes/room-01.json" with { type: "j
 import {
   addRoomWallBase,
   createRoomFloor,
+  roomFloorGeometry,
   roomWallThickness,
 } from "./room-surfaces.ts";
 import {
@@ -53,14 +55,83 @@ export function buildRoomShell(
     back = -depth / 2;
   const floorGroup = new THREE.Group();
   room.add(floorGroup);
+  const bottom = definition.airflow.plenumBottom;
+  const deckBottom =
+    definition.rendering.floor.surfaceY - definition.rendering.floor.thickness;
+  const plenumHeight = deckBottom - bottom;
   box(
     floorGroup,
-    [width + 0.1, 0.2, depth + 0.1],
-    [0, -0.11, 0],
+    [width + 0.1, 0.16, depth + 0.1],
+    [0, bottom - 0.08, 0],
     "#323a45",
     0.35,
-  );
+  ).name = "air-plenum-slab";
+  for (const side of [-1, 1]) {
+    box(
+      floorGroup,
+      [0.1, plenumHeight, depth],
+      [(side * (width - 0.1)) / 2, bottom + plenumHeight / 2, 0],
+      "#48545b",
+    ).name = "air-plenum-edge";
+    box(
+      floorGroup,
+      [width - 0.2, plenumHeight, 0.1],
+      [0, bottom + plenumHeight / 2, (side * (depth - 0.1)) / 2],
+      "#48545b",
+    ).name = "air-plenum-edge";
+  }
+  for (const z of [-4, -2.25, 0, 2, 4.25])
+    for (const x of [-4.25, -2.25, -0.25, 1.75, 3.75, 5.25]) {
+      box(
+        floorGroup,
+        [0.035, plenumHeight - 0.02, 0.035],
+        [x, bottom + plenumHeight / 2, z],
+        "#758082",
+      ).name = "raised-floor-support";
+      for (const y of [bottom + 0.005, deckBottom - 0.005])
+        box(floorGroup, [0.105, 0.01, 0.105], [x, y, z], "#687378").name =
+          "raised-floor-support-plate";
+    }
   const floor = createRoomFloor(width, depth);
+  const supplyFloor = new THREE.Mesh(
+    roomFloorGeometry(width, depth, definition.rendering.floor.thickness, true),
+    // 两套地板按视图切换，独立材质使静态批处理保留各自可见性。
+    floor.material.clone(),
+  );
+  supplyFloor.name = "room-floor-supply-section";
+  supplyFloor.position.copy(floor.position);
+  supplyFloor.receiveShadow = true;
+  supplyFloor.visible = false;
+  const sectionBase = box(
+    supplyFloor,
+    [supplySection.width, 0.024, supplySection.depth],
+    [supplySection.x, bottom + 0.014 - floor.position.y, supplySection.z],
+    "#293d49",
+  );
+  sectionBase.name = "air-plenum-section-base";
+  for (const side of [-1, 1]) {
+    box(
+      supplyFloor,
+      [0.027, 0.017, supplySection.depth],
+      [
+        supplySection.x + (side * supplySection.width) / 2,
+        0.047,
+        supplySection.z,
+      ],
+      "#5c838e",
+    ).name = "air-plenum-section-edge";
+    box(
+      supplyFloor,
+      [supplySection.width, 0.017, 0.027],
+      [
+        supplySection.x,
+        0.047,
+        supplySection.z + (side * supplySection.depth) / 2,
+      ],
+      "#5c838e",
+    ).name = "air-plenum-section-edge";
+  }
+  floorGroup.add(supplyFloor);
   floorGroup.add(floor);
   const surface = (
     parent: THREE.Object3D,
@@ -167,5 +238,13 @@ export function buildRoomShell(
     box,
     glow,
   );
-  return { occluders, fixtures, surroundings, floorGroup, floor, grilles };
+  return {
+    occluders,
+    fixtures,
+    surroundings,
+    floorGroup,
+    floor,
+    supplyFloor,
+    grilles,
+  };
 }

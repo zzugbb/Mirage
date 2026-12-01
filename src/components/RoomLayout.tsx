@@ -431,7 +431,7 @@ export function RoomLayout({
                 {item.kind === "rack" && (
                   <path
                     className="room-layout-front"
-                    d={`M ${x(item.x - item.width / 2)} ${z(item.z + item.depth / 2)} h ${item.width * 16}`}
+                    d={`M ${x(item.x - item.width / 2)} ${z(item.z + (item.depth / 2) * (item.facing ?? 1))} h ${item.width * 16}`}
                   />
                 )}
               </g>
@@ -453,7 +453,10 @@ export function RoomLayout({
                     x1={x(branch.grille.position[0])}
                     y1={z(branch.grille.position[2])}
                     x2={x(branch.rack.position[0])}
-                    y2={z(branch.rack.position[2] + current!.depth / 2)}
+                    y2={z(
+                      branch.rack.position[2] +
+                        (branch.rack.facing * current!.depth) / 2,
+                    )}
                   />
                 )}
               </g>

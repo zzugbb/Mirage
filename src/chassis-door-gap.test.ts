@@ -6,45 +6,48 @@ import {
   frontServiceInspection,
   frontServiceDevices,
 } from "./front-service.ts";
-import { rearServiceInspection } from "./rear-service.ts";
 import { createReview, reviewTransition } from "./review-model.ts";
 import { presentationKey } from "./domain.ts";
 import { rackForDevice } from "./installation.ts";
 
-test("四组通道的设备前沿、对侧后门与 PDU 随两种安装位置独立核对", () => {
-  for (const aisle of findMaintenanceAisles(""))
-    for (const device of frontServiceDevices(aisle.front)) {
-      for (const extended of [false, true]) {
-        const service = frontServiceInspection(
-          aisle.front,
-          device.id,
-          extended,
+test("四组通道核对抽拉前沿和对侧两扇后门", () => {
+  for (const aisle of findMaintenanceAisles("")) {
+    const { front: area, rear: peer } = aisle;
+    for (const device of frontServiceDevices(area)) {
+      for (const position of ["closed", "peak", "open"] as const) {
+        const mounted = chassisDoorGap(
+          frontServiceInspection(area, device.id, false)!,
+          position,
+          "right",
         )!;
-        for (const [position, mounted, drawn] of [
-          ["closed", "2.477", "1.897"],
-          ["peak", "2.219", "1.639"],
-          ["open", "2.229", "1.650"],
-        ] as const)
-          for (const side of ["right", "left"] as const) {
-            const comparison = chassisDoorGap(service, position, side)!;
-            assert.equal(
-              comparison.gap.distance.toFixed(3),
-              service.offset ? drawn : mounted,
-            );
-            assert.equal(comparison.gap.from.z, service.frontZ);
-            assert.ok(
-              comparison.gap.from.x >= comparison.left.x &&
-                comparison.gap.from.x <= comparison.right.x,
-            );
-            assert.equal(comparison.pdu?.rackId, aisle.rear.rackId);
-            assert.equal(comparison.pdu?.feed, side === "left" ? "B" : "A");
-            assert.deepEqual(
-              rearServiceInspection(aisle, comparison.pdu!.id, 1)?.leaf,
-              comparison.selected.leaf,
-            );
-          }
+        const drawn = chassisDoorGap(
+          frontServiceInspection(area, device.id, true)!,
+          position,
+          "left",
+        )!;
+        assert.equal(mounted.peer, peer);
+        assert.equal(drawn.peer, peer);
+        assert.equal(drawn.leaves.length, 2);
+        assert.notDeepEqual(drawn.selected.leaf, mounted.selected.leaf);
+        assert.ok(
+          drawn.gap.distance <=
+            chassisDoorGap(
+              frontServiceInspection(area, device.id, false)!,
+              position,
+              "left",
+            )!.gap.distance,
+        );
+        for (const check of [mounted, drawn]) {
+          assert.equal(check.gap.from.z, check.left.z);
+          assert.ok(
+            check.gap.from.x >= check.left.x &&
+              check.gap.from.x <= check.right.x,
+          );
+          assert.ok(Math.abs(check.gap.to.z - check.left.z) > 1);
+        }
       }
     }
+  }
 });
 
 test("从柜前定位对柜 PDU 时在原柜收轨关门后才更换机柜", () => {

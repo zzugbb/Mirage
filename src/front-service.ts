@@ -30,20 +30,24 @@ export function frontServiceInspection(
   const travel =
     model.category === "switch" ? 0 : definition.rack.motion.trayTravel;
   const offset = extended ? travel : 0;
-  const frontZ = rack.position[2] + installedFrontZ + offset;
-  const rearZ = frontZ - model.depth;
+  const frontZ = rack.position[2] + rack.facing * (installedFrontZ + offset);
+  const rearZ = frontZ - rack.facing * model.depth;
+  const mouthZ = rack.facing > 0 ? area.bounds.minZ : area.bounds.maxZ;
+  const edgeZ = rack.facing > 0 ? area.bounds.maxZ : area.bounds.minZ;
   return {
     view,
     depth: model.depth,
     rearZ,
-    tailInset: area.bounds.minZ - rearZ,
+    tailInset: (mouthZ - rearZ) * rack.facing,
+    mouthZ,
+    edgeZ,
     area,
     device,
     travel,
     offset,
     frontZ,
     height: deviceHeight(device.id),
-    remaining: area.bounds.maxZ - frontZ,
+    remaining: (edgeZ - frontZ) * rack.facing,
   };
 }
 export type FrontServiceInspection = NonNullable<

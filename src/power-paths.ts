@@ -5,6 +5,7 @@ import {
   deviceById,
   rackById,
   rackForDevice,
+  rackPoint,
   deviceHeight,
   installedFrontZ,
 } from "./installation.ts";
@@ -50,20 +51,28 @@ const add = (a: number[], b: number[]): PowerPoint => [
 ];
 export const pduPosition = (id: string) => {
   const pdu = pduById(id)!;
-  return add(
-    rackById(pdu.rackId)!.position,
+  return rackPoint(
+    rackById(pdu.rackId)!,
     powerSettings.layout.positions[pdu.feed],
   );
 };
 export function pduInletPosition(id: string): PowerPoint {
-  return add(pduPosition(id), powerSettings.layout.inletOffset);
+  const { rackId, feed } = pduById(id)!;
+  return rackPoint(
+    rackById(rackId)!,
+    add(powerSettings.layout.positions[feed], powerSettings.layout.inletOffset),
+  );
 }
 export function pduOutletPosition(id: string, outlet: number): PowerPoint {
-  return add(pduPosition(id), [
-    0,
-    pduOutletOffsetY(outlet),
-    powerSettings.layout.outletOffsetZ,
-  ]);
+  const { rackId, feed } = pduById(id)!;
+  return rackPoint(
+    rackById(rackId)!,
+    add(powerSettings.layout.positions[feed], [
+      0,
+      pduOutletOffsetY(outlet),
+      powerSettings.layout.outletOffsetZ,
+    ]),
+  );
 }
 
 /** 机箱归位时，按电源部件配置投影至机箱背面的接入标记。 */
@@ -72,11 +81,11 @@ export function installedPowerEndpoint(link: PowerLink): PowerPoint {
   const model = modelForDevice(link.deviceId);
   const partId = inletPart(model.id, link.inlet);
   const psu = partsForDevice(link.deviceId).find((part) => part.id === partId)!;
-  return [
-    rack.position[0] + psu.position[0],
+  return rackPoint(rack, [
+    psu.position[0],
     deviceHeight(link.deviceId) + psu.position[1],
-    rack.position[2] + installedFrontZ - model.depth,
-  ];
+    installedFrontZ - model.depth,
+  ]);
 }
 
 /** 只画已配置的代表支路；A/B 实虚区分接入身份，不表示电流、分流比例或冗余。 */
@@ -157,8 +166,8 @@ export function powerScene(
     const inlet = pduInletPosition(targetPdu.id);
     const rearZ =
       rack.position[2] -
-      definition.rack.size[2] / 2 -
-      powerSettings.routing.rearClearance;
+      (definition.rack.size[2] / 2 + powerSettings.routing.rearClearance) *
+        rack.facing;
     const height = powerSettings.routing.height + (feed === "B" ? 0.06 : 0);
     if (state.level === "room")
       paths.push({
@@ -193,7 +202,7 @@ export function powerScene(
       state.trayExtended &&
       device.id === state.deviceId
     )
-      endpoint[2] += definition.rack.motion.trayTravel;
+      endpoint[2] += definition.rack.motion.trayTravel * rack.facing;
     paths.push({
       feed,
       points: [

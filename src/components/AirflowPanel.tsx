@@ -8,6 +8,7 @@ import { deviceById } from "../installation";
 
 export function AirflowPanel({
   snapshot,
+  selectedId,
   coolingModel,
   view,
   visit,
@@ -26,6 +27,7 @@ export function AirflowPanel({
 }: {
   coolingModel: ModelStatus;
   snapshot: AirflowSnapshot | null;
+  selectedId: string;
   view: AirflowView | null;
   visit: AirflowInspection | null;
   ready: boolean;
@@ -45,6 +47,15 @@ export function AirflowPanel({
   const range = useRef<HTMLSelectElement>(null);
   const route = snapshot?.routes[0];
   const origin = visit ? entityById(visit.originId) : null;
+  const overview = !view || view === "all";
+  const device =
+    route && (view === "intake" || route.deviceId === selectedId)
+      ? deviceById(route.deviceId)
+      : undefined;
+  const mainViews = airflowViews.slice(0, 4);
+  const detailView = airflowViews.find(
+    (item) => item.id === view && !mainViews.some(({ id }) => id === view),
+  );
   return (
     <section
       ref={panelRef}
@@ -66,35 +77,39 @@ export function AirflowPanel({
                 {deviceById(route.deviceId)?.name} · 安装位 ↗
               </button>
             ) : (
-              <strong>{entityById(route.deviceId)?.name}</strong>
+              <strong>{device?.name ?? "机房气流"}</strong>
             )}
             <select
               aria-label="气流观察范围"
               ref={range}
-              value={view ?? ""}
+              value={view ?? "all"}
               disabled={!ready}
               onChange={(event) => {
-                const next = airflowViews.find(
+                const next = mainViews.find(
                   (item) => item.id === event.target.value,
                 );
-                if (next) onObserve(next.id);
+                if (!next) return;
+                if (next.id === "all") onReturn();
+                else onObserve(next.id);
               }}
             >
-              <option value="" disabled>
-                分段观察
-              </option>
-              {airflowViews.map((item) => (
+              {mainViews.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
+              {detailView && (
+                <option value={detailView.id} disabled>
+                  {detailView.name}
+                </option>
+              )}
             </select>
           </div>
           {(view === "terminals" || view === "terminal-face") && (
             <small className="airflow-cabinet-evidence">
               {entityById(route.sourceId)?.name} ·{" "}
               {coolingModel === "ready"
-                ? "贡献模型外观"
+                ? "下送风精密空调"
                 : coolingModel === "failed"
                   ? "加载失败 · 简化柜体"
                   : "简化柜体"}
@@ -113,15 +128,21 @@ export function AirflowPanel({
               )}
             </small>
           )}
+          {view === "supply" && <small>地板下共用静压箱 · 局部剖口</small>}
           {view !== "terminal-face" &&
-            (route.animated ? (
-              <div className="airflow-path-key" aria-label="路径图例">
-                <span>送风</span>
-                <span>穿柜</span>
-                <span>回风假设</span>
-              </div>
-            ) : (
+            view !== "terminals" &&
+            (view === "intake" && !route.animated ? (
               <small>{route.status}</small>
+            ) : (
+              <div className="airflow-path-key" aria-label="气流图例">
+                {(overview || view === "supply") && <span>柜前送风</span>}
+                {view === "intake" && (
+                  <span className="airflow-key-intake">设备进风</span>
+                )}
+                {(overview || view === "return" || view === "return-tray") && (
+                  <span className="airflow-key-return">上部回风</span>
+                )}
+              </div>
             ))}
           <div className="airflow-panel-actions">
             {origin && (
@@ -144,11 +165,11 @@ export function AirflowPanel({
               ref={explain}
               onClick={onExplain}
             >
-              端点与路径依据 ↗
+              气流依据 ↗
             </button>
-            {analysisControl}
           </div>
-          <div className="airflow-overlay-row">
+          <details className="airflow-temperature-tools">
+            <summary>温度对照</summary>
             <label>
               <input
                 type="checkbox"
@@ -157,12 +178,8 @@ export function AirflowPanel({
               />
               叠加进风切片
             </label>
-            {view && (
-              <button disabled={!ready} onClick={onReturn}>
-                恢复镜头
-              </button>
-            )}
-          </div>
+            {analysisControl}
+          </details>
         </>
       ) : targetName ? (
         <button

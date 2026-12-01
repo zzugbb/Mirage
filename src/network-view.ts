@@ -21,15 +21,16 @@ export function networkViewFrame(
   width: number,
   height: number,
   rect: FrameRect,
+  facing = 1,
 ) {
-  // 柜前略俯看，保留两端附近柜面；后排视线从通道上方避开前排柜体。
+  // 从所查柜前略俯看，保留两端附近柜面。
   const context = points.flatMap((point) => [
     point.clone().add(new Vector3(-0.24, 0, 0)),
     point.clone().add(new Vector3(0.24, 0, 0)),
   ]);
   return observationFrame(
     context,
-    new Vector3(0, 0.7, 1),
+    new Vector3(0, 0.7, facing),
     width,
     height,
     rect,

@@ -61,7 +61,11 @@ export function sliceDeviceContext(
   const point =
     slice.orientation === "horizontal"
       ? [input.position[0], slice.height, input.position[2]]
-      : [input.position[0], input.position[1], input.front + slice.distance];
+      : [
+          input.position[0],
+          input.position[1],
+          input.front + slice.distance * rack.facing,
+        ];
   const inputs = intakeInputs(readings).filter(
     (item) =>
       slice.orientation === "horizontal" ||
@@ -86,6 +90,7 @@ export function sliceDeviceContext(
         Math.abs(slice.distance - sliceSettings.frontOffset) <
           sliceSettings.support.z;
   return {
+    facing: rack.facing,
     point: otherRow ? null : (point as [number, number, number]),
     evidence,
     name: device.name,

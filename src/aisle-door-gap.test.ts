@@ -1,3 +1,5 @@
+import { pdus } from "./power-config.ts";
+import { rearServiceInspection } from "./rear-service.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -7,8 +9,6 @@ import {
 } from "./aisle-door-gap.ts";
 import { aisleDoorSweeps, doorTip } from "./door-sweep.ts";
 import { findMaintenanceAisles } from "./maintenance.ts";
-import { rearServiceInspection } from "./rear-service.ts";
-import { pdus } from "./power-config.ts";
 
 const p = (x: number, z: number) => ({ x, z });
 

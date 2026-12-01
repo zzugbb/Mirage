@@ -6,7 +6,14 @@ import {
   showAirflowEndpoint,
 } from "./airflow-stage.ts";
 import { AirflowGeometry } from "./scene/airflow.ts";
-import { airflowSnapshot } from "./airflow.ts";
+import {
+  airflowSnapshot,
+  airflowSettings,
+  roomAirArrows,
+  plenumArrows,
+} from "./airflow.ts";
+import { racks } from "./installation.ts";
+import { floorGrilles } from "./floor-grilles.ts";
 import { spatialSnapshot } from "./spatial.ts";
 
 test("分段观察沿现有送风、穿柜、回风分界，只强调当前段", () => {
@@ -34,97 +41,49 @@ test("分段上下文只引用既有端点，回风不提供进排风温差", ()
   for (const view of ["supply", "intake", "return"] as const)
     for (const endpoint of airflowStage(view)!.endpoints)
       assert.ok(route.endpoints.some((point) => point.kind === endpoint));
-  assert.match(airflowStage("return")!.boundary, /无排风测点/);
+  assert.match(airflowStage("return")!.boundary, /待实测/);
   assert.match(airflowStage("intake")!.boundary, /不表示内部/);
 });
 
-test("分段强调保留完整几何和深度遮挡，淡化段不播放粒子，复原恢复原样", () => {
+test("整房箭头独立于代表设备，局部送风剖切与柜前核查各只显示相关内容", () => {
   const geometry = new AirflowGeometry();
-  const snapshot = airflowSnapshot(60, spatialSnapshot(60).readings, "srv-01");
-  geometry.update(snapshot);
-  const counts = geometry.batches.map((batch) => batch.band.count);
-  const opacities = geometry.batches.map(
-    (batch) => batch.band.material.opacity,
-  );
-  geometry.update(snapshot, "supply");
-  geometry.animate(60);
-  assert.deepEqual(
-    geometry.batches.map((batch) => batch.band.count),
-    counts,
-  );
-  for (const batch of geometry.batches) {
-    assert.equal(batch.band.material.depthTest, true);
-    assert.equal(batch.band.material.depthWrite, false);
-    assert.equal(batch.sparks.count > 0, batch.kind === "supply");
-    assert.equal(
-      batch.band.material.opacity,
-      opacities[geometry.batches.indexOf(batch)] *
-        (batch.kind === "supply" ? 1 : 0.18),
+  for (const id of ["srv-01", "srv-25", "srv-54", "srv-63"]) {
+    const snapshot = airflowSnapshot(60, spatialSnapshot(60).readings, id);
+    geometry.update(snapshot);
+    const open = () =>
+      geometry.roomArrows.children.filter((arrow) => arrow.visible);
+    assert.ok(open().some((arrow) => arrow.userData.kind === "supply"));
+    assert.ok(open().some((arrow) => arrow.userData.kind === "return"));
+    assert.ok(open().every((arrow) => !arrow.userData.plenum));
+    assert.equal(geometry.deviceFrames.visible, false);
+    geometry.update(snapshot, "supply");
+    assert.ok(open().some((arrow) => arrow.userData.plenum));
+    assert.ok(open().every((arrow) => arrow.userData.kind === "supply"));
+    geometry.update(snapshot, "return");
+    assert.ok(open().every((arrow) => arrow.userData.kind === "return"));
+    geometry.update(snapshot, "intake");
+    assert.equal(geometry.roomArrows.visible, false);
+    assert.equal(geometry.deviceFrames.visible, true);
+    assert.ok(
+      geometry.batches.every(
+        (batch) => !batch.band.visible && !batch.sparks.visible,
+      ),
     );
-  }
-  geometry.update(snapshot, "intake");
-  geometry.animate(60, true);
-  assert.ok(geometry.batches.every((batch) => batch.sparks.count === 0));
-  assert.ok(geometry.batches.every((batch) => batch.arrows.count > 0));
-  geometry.update(snapshot);
-  assert.deepEqual(
-    geometry.batches.map((batch) => batch.band.material.opacity),
-    opacities,
-  );
-  assert.ok(geometry.batches.every((batch) => batch.sparks.count > 0));
-  geometry.dispose();
-});
-
-test("过期、离线和停机的分段观察只保留静态方向，切回有效时正常恢复", () => {
-  const geometry = new AirflowGeometry();
-  for (const id of ["srv-59", "srv-25", "srv-63"])
-    for (const view of ["supply", "intake", "return"] as const) {
-      geometry.update(
-        airflowSnapshot(60, spatialSnapshot(60).readings, id),
-        view,
-      );
-      geometry.animate(61);
-      assert.ok(geometry.batches.every((batch) => batch.sparks.count === 0));
-      assert.ok(geometry.batches.every((batch) => batch.arrows.count > 0));
-    }
-  geometry.update(
-    airflowSnapshot(44, spatialSnapshot(44).readings, "srv-59"),
-    "return",
-  );
-  assert.ok(
-    geometry.batches.find((batch) => batch.kind === "return")!.sparks.count > 0,
-  );
-  geometry.update(null);
-  assert.equal(geometry.root.visible, false);
-  geometry.dispose();
-});
-
-test("制冷柜近景只标出支路两端，切回全景隐藏柜端回风，停机路径仍无粒子", () => {
-  const geometry = new AirflowGeometry();
-  for (const id of ["srv-55", "srv-63"]) {
-    const snapshot = airflowSnapshot(40, spatialSnapshot(40).readings, id);
-    const route = snapshot.routes[0];
-    const cabinet = route.endpoints.filter((e) =>
-      showAirflowEndpoint("terminals", e.kind),
-    );
+    geometry.update(snapshot, "terminals");
+    assert.equal(geometry.endpoints.count, 2);
     assert.deepEqual(
-      cabinet.map((e) => e.kind),
+      snapshot.routes[0].endpoints
+        .filter((e) => showAirflowEndpoint("terminals", e.kind))
+        .map((e) => e.kind),
       ["supply", "receiver"],
     );
-    assert.equal(showAirflowEndpoint("return", "receiver"), true);
-    assert.match(cabinet[1].detail, /回风温度未配置/);
-    geometry.update(snapshot, "terminals");
-    geometry.animate(40);
-    assert.equal(geometry.endpoints.count, 3);
-    for (const batch of geometry.batches)
-      assert.equal(
-        batch.sparks.count > 0,
-        route.animated && batch.kind !== "through",
-      );
     geometry.update(snapshot, "all");
-    assert.equal(geometry.endpoints.count, 2);
+    assert.equal(geometry.endpoints.count, 0);
+    assert.equal(geometry.roomArrows.visible, true);
     assert.equal(showAirflowEndpoint("all", "receiver"), false);
   }
+  geometry.update(null);
+  assert.equal(geometry.root.visible, false);
   geometry.dispose();
 });
 
@@ -157,10 +116,10 @@ test("送回风柜面量尺与回风侧梁量尺各自切换，保留原支路�
   assert.equal(face.visible, false);
   assert.equal(outline.visible, false);
   assert.equal(tray.visible, true);
-  for (const { band, arrows, sparks } of geometry.batches) {
-    assert.equal(band.visible, true);
-    assert.equal(arrows.visible, true);
-    assert.equal(sparks.visible, true);
+  for (const { kind, band, arrows, sparks } of geometry.batches) {
+    assert.equal(band.visible, kind === "return");
+    assert.equal(arrows.visible, kind === "return");
+    assert.equal(sparks.visible, kind === "return");
   }
   geometry.update(snapshot, "terminal-face");
   assert.equal(face.visible, true);
@@ -169,4 +128,38 @@ test("送回风柜面量尺与回风侧梁量尺各自切换，保留原支路�
   assert.equal(face.visible, false);
   assert.equal(tray.visible, false);
   geometry.dispose();
+});
+
+test("两排共用静压箱，送风随柜前格栅，回风在各排柜后抬升", () => {
+  const supply = roomAirArrows.filter(({ kind }) => kind === "supply");
+  for (const { from, to } of supply) {
+    assert.ok(
+      floorGrilles.some(
+        ({ position: [x, , z] }) => from[0] === x && from[2] === z,
+      ),
+    );
+    assert.ok(to[1] > from[1] && to[2] < from[2]);
+  }
+  const rising = roomAirArrows.filter(
+    ({ kind, from, to }) => kind === "return" && to[1] > from[1],
+  );
+  assert.equal(rising.length, 4);
+  for (const { z } of airflowSettings.floorOutlets) {
+    assert.ok(supply.some(({ from }) => from[2] === z));
+    assert.ok(
+      plenumArrows.some(
+        ({ from, to }) => from[2] === z && to[2] === z && to[0] > from[0],
+      ),
+    );
+    const row = racks.filter((rack) => Math.abs(rack.position[2] - z) < 1.5);
+    assert.equal(row.length, 4);
+    assert.ok(row.every((rack) => rack.facing === 1));
+    const cabinetZ = row[0].position[2];
+    assert.equal(
+      rising.filter(
+        ({ from, to }) => from[2] < cabinetZ && cabinetZ - to[2] < 1.1,
+      ).length,
+      2,
+    );
+  }
 });

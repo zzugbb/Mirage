@@ -35,9 +35,9 @@ export function reviewSpatialMarks(
           id: d.id,
           kind: "temperature",
           position: [
-            r.position[0] - 0.37,
+            r.position[0] - r.facing * 0.37,
             deviceHeight(d.id),
-            r.position[2] + 0.63,
+            r.position[2] + r.facing * 0.63,
           ],
           height: modelForDevice(d.id).units * 0.04445 - 0.008,
           fraction:
@@ -52,7 +52,11 @@ export function reviewSpatialMarks(
     return {
       id: r.id,
       kind: "power",
-      position: [r.position[0] - 0.47, 0.15, r.position[2] + 0.62],
+      position: [
+        r.position[0] - r.facing * 0.47,
+        0.15,
+        r.position[2] + r.facing * 0.62,
+      ],
       height: 1.7,
       fraction:
         reading.quality === "valid" &&

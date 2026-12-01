@@ -63,7 +63,7 @@ test("前后视括线随相机换边，侧视保留方向，隐藏期间不生�
   };
   const rack = rackUnitSpan(state)!.rack;
   const camera = new THREE.Vector3(...rack.position).add(
-    new THREE.Vector3(0, 1, 4),
+    new THREE.Vector3(0, 1, 4 * rack.facing),
   );
   guide.update(state, camera, false);
   assert.equal(guide.userData.span, "U23–24");
@@ -72,7 +72,7 @@ test("前后视括线随相机换边，侧视保留方向，隐藏期间不生�
   guide.update({ ...state, time: 49, trayExtended: true }, camera, false);
   assert.equal(guide.children[0], before);
   assert.equal(created, 1);
-  camera.z -= 8;
+  camera.z -= 8 * rack.facing;
   guide.update(state, camera, false);
   assert.equal(guide.userData.face, "rear");
   assert.equal(created, 2);
