@@ -168,8 +168,7 @@ export function RoomSpaceComparison({
         const expanded = expandedId === id;
         const current = expanded && range?.rackId === id ? range : null;
         const hasCandidates = rack.candidates.length > 0;
-        const options = hasCandidates ? rack.candidates : rack.unknown;
-        const inspectRange = current ?? options[0];
+        const options = rack.inspectionRanges;
         return (
           <article
             key={id}
@@ -232,11 +231,11 @@ export function RoomSpaceComparison({
                     </small>
                   </div>
                 )}
-                {options.length > 1 && inspectRange && (
+                {options.length > 1 && current && (
                   <label>
                     {hasCandidates ? "候选范围" : "配置未知范围"}
                     <select
-                      value={inspectRange.first}
+                      value={current.first}
                       onChange={(e) => onStart(Number(e.target.value))}
                     >
                       {options.map((option) => (
@@ -247,17 +246,15 @@ export function RoomSpaceComparison({
                     </select>
                   </label>
                 )}
-                {inspectRange && (
+                {current && (
                   <button
                     ref={entry}
                     className="room-space-enter"
                     aria-disabled={!ready || returning || undefined}
-                    onClick={() => ready && onInspect(inspectRange)}
+                    onClick={() => ready && onInspect(current)}
                   >
                     {hasCandidates ? "进柜核查" : "进柜核对依据"}
-                    {options.length === 1 &&
-                      ` ${spaceRangeLabel(inspectRange)}`}{" "}
-                    ↗
+                    {options.length === 1 && ` ${spaceRangeLabel(current)}`} ↗
                   </button>
                 )}
               </div>

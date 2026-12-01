@@ -66,13 +66,25 @@ test("机房的 1U、2U 和 4U 候选只包含连续可分配登记，查找与�
       comparison.map(({ rack }) => rack.id),
       racks.map(({ id }) => id),
     );
-    for (const { rack, units, candidates } of comparison) {
+    for (const {
+      rack,
+      units,
+      candidates,
+      segments,
+      inspectionRanges,
+    } of comparison) {
       const expected = Array.from({ length: units - size + 1 }, (_, i) => ({
         rackId: rack.id,
         first: i + 1,
         last: i + size,
       })).filter((range) => inspectRackCapacity(range)?.available);
       assert.deepEqual(candidates, expected);
+      assert.deepEqual(
+        inspectionRanges,
+        expected.length
+          ? expected
+          : segments.filter(({ status }) => status === "unknown"),
+      );
     }
     for (const row of spaceRows)
       assert.deepEqual(

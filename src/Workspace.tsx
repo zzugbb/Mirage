@@ -1904,11 +1904,10 @@ export function Workspace() {
   const comparisonEntry = roomCapacity.find(
     (entry) => entry.rack.id === comparisonRack,
   );
-  const comparisonCandidates = comparisonEntry?.candidates;
+  const comparisonRanges = comparisonEntry?.inspectionRanges;
   const roomCapacityRange =
-    comparisonCandidates?.find((range) => range.first === comparisonStart) ??
-    comparisonCandidates?.[0] ??
-    comparisonEntry?.unknown.find((range) => range.first === comparisonStart) ??
+    comparisonRanges?.find((range) => range.first === comparisonStart) ??
+    comparisonRanges?.[0] ??
     null;
   const [expanded, setExpanded] = useState<string[]>([]);
   const [resourceFilter, setFilter] = useState<ResourceFilter>("all");
@@ -3354,7 +3353,7 @@ export function Workspace() {
     navigationView === "inlet" &&
     (entity.kind === "device" || entity.kind === "rack");
   const roomUnknownDetailsInNav =
-    nav && !!roomRange && comparisonCandidates?.length === 0;
+    nav && !!roomRange && comparisonEntry?.candidates.length === 0;
   const stageDetailsAvailable =
     !roomUnknownDetailsInNav &&
     ((!review.analysis && !inletDetailsInNav) || !!capacityRange);
