@@ -160,6 +160,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { box, buildModels, disposeModels, text } from "./models";
+import { addPowerCabinetFace } from "./room-power-cabinet.ts";
 import {
   nextHardwareFrame,
   prepareHardwareTextures,
@@ -598,39 +599,7 @@ export class SceneEngine {
           const size = new THREE.Box3()
             .setFromObject(normalized)
             .getSize(new THREE.Vector3());
-          box(
-            normalized,
-            [size.x * 0.32, 0.17, 0.02],
-            [size.x * 0.08, 0.36, size.z / 2 + 0.012],
-            "#202328",
-          );
-          box(
-            normalized,
-            [size.x * 0.25, 0.1, 0.006],
-            [size.x * 0.08, 0.37, size.z / 2 + 0.026],
-            "#5e6a71",
-          );
-          box(
-            normalized,
-            [0.018, 0.27, 0.035],
-            [size.x * 0.35, -0.05, size.z / 2 + 0.018],
-            "#4d5157",
-            0.7,
-          );
-          for (const [i, color] of ["#85a38a", "#baa570", "#4d525a"].entries())
-            box(
-              normalized,
-              [0.025, 0.025, 0.012],
-              [-0.06 + i * 0.065, 0.17, size.z / 2 + 0.017],
-              color,
-            );
-          for (let i = 0; i < 12; i++)
-            box(
-              normalized,
-              [size.x * 0.64, 0.008, 0.007],
-              [0, -0.64 + i * 0.025, size.z / 2 + 0.01],
-              "#555a60",
-            );
+          addPowerCabinetFace(normalized, size.x, size.z, box);
         }
         const group = this.models.facilities.get(id)!;
         group.traverse((object) => {

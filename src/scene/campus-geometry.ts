@@ -16,6 +16,7 @@ import {
   type SpacePoint,
 } from "../campus-layout.ts";
 import { createCampusTrees } from "./campus-trees.ts";
+import { createRoomPowerCabinetPreview } from "./room-power-cabinet.ts";
 import { createCoolingCabinet } from "./cooling-cabinet.ts";
 import { coolingAirUnit } from "../cooling-air-unit.ts";
 import {
@@ -23,6 +24,10 @@ import {
   refrigerantLines,
 } from "../cooling-rejection.ts";
 import { refrigerantPipe } from "./refrigerant-pipe.ts";
+import {
+  supportPipePair,
+  supportRefrigerantRun,
+} from "../support-refrigerant.ts";
 import { buildParkedCar } from "./campus-car.ts";
 import { buildCampusVan } from "./campus-van.ts";
 import { floorGrilleRows, floorGrilleSettings } from "../floor-grilles.ts";
@@ -356,7 +361,7 @@ function serviceGrille(
   return face;
 }
 
-// 室外机通过屋面的管线罩接入各自房间。屋面边带在半剖视图仍有承托。
+// 屋面室外机的侧面接口与穿屋面管对共用坐标。
 function supportRoofUnits(group: THREE.Group, roof: number, back: number) {
   for (const climate of supportClimate) {
     const room = campusById(climate.roomId)!;
@@ -411,22 +416,27 @@ function supportRoofUnits(group: THREE.Group, roof: number, back: number) {
       );
       bar.rotation.z = angle;
     }
-    const pipeX = x + width / 2 + 0.12;
-    box(
-      group,
-      [0.24, 0.18, 0.17],
-      [x + width / 2 + 0.055, roof + 0.32, z],
-      "#949b92",
-    );
-    box(group, [0.13, 0.32, 0.17], [pipeX, roof + 0.16, z], "#979d96");
-    const riserZ = back + 0.26;
-    box(
-      group,
-      [0.19, 0.14, z - riserZ],
-      [pipeX, roof + 0.1, (z + riserZ) / 2],
-      "#939e98",
-    );
-    box(group, [0.29, 0.13, 0.31], [pipeX, roof + 0.065, riserZ], "#65716e");
+    const riserX = x - climate.width / 2 - 0.35;
+    const sleeveZ = z + 0.3;
+    box(group, [0.38, 0.085, 0.26], [riserX, roof + 0.042, sleeveZ], "#687574");
+    for (const pipe of supportPipePair) {
+      const run = supportRefrigerantRun(climate, pipe);
+      group.add(
+        refrigerantPipe(
+          climate.roomId + "-roof-" + pipe.name,
+          run.roof,
+          pipe.radius,
+          pipe.color,
+        ),
+      );
+      const [portX, portY, portZ] = run.roof.at(-1)!;
+      box(
+        group,
+        [0.086, 0.115, 0.11],
+        [portX - 0.022, portY, portZ],
+        "#8f9182",
+      );
+    }
   }
 }
 
@@ -443,6 +453,70 @@ function supportFacadeVents(group: THREE.Group, back: number) {
         -1,
         0.65,
       ).name = climate.roomId + "-outside-" + kind;
+  }
+}
+
+function supportFloorPipework(
+  parent: THREE.Group,
+  area: CampusNode,
+  scope: CampusNode,
+  partOfBuilding: boolean,
+) {
+  const plan = new THREE.Group();
+  plan.position.fromArray(area.origin).negate();
+  parent.add(plan);
+  const upstairs = scope.origin[1] > 0;
+  for (const climate of supportClimate) {
+    const room = campusById(climate.roomId)!;
+    const first = campusById(room.parent!)!;
+    if (scope.origin[1] < first.origin[1]) continue;
+    for (const pipe of supportPipePair) {
+      const run = supportRefrigerantRun(climate, pipe);
+      const route = (upstairs ? run.upper : run.lower).map(
+        ([x, y, z]): SpacePoint => [x, y - scope.origin[1], z],
+      );
+      // 独立楼层在横管上方截断立管；半剖保持层间接续，分层时各段随楼板移开。
+      if (!partOfBuilding) {
+        const end = route.findIndex(([, y]) => y > 3.55);
+        if (end > 0)
+          route.splice(end, route.length, [route[end][0], 3.55, route[end][2]]);
+      }
+      plan.add(
+        refrigerantPipe(
+          climate.roomId + "-floor-" + pipe.name,
+          route,
+          pipe.radius,
+          pipe.color,
+        ),
+      );
+    }
+    const { riser } = supportRefrigerantRun(climate, supportPipePair[0]);
+    const centerX = riser.x - supportPipePair[0].offset;
+    // 二层在立管背后保留壁托。首层短臂装在室内机旁完整的后墙上。
+    const wallRoom = area;
+    const wall = wallRoom.origin[2] - wallRoom.size[2] / 2 + 0.095;
+    const edgeZ = upstairs ? riser.z + 0.06 : wall + 0.36;
+    const mounts =
+      upstairs && scope.id !== first.id
+        ? [0.85, 2.62]
+        : [upstairs ? 2.62 : 2.17];
+    for (const mountY of mounts) {
+      box(plan, [0.36, 0.045, 0.056], [centerX, mountY, edgeZ], "#7d8986");
+      for (const dx of [-0.165, 0.165]) {
+        box(
+          plan,
+          [0.036, 0.05, edgeZ - wall],
+          [centerX + dx, mountY, (wall + edgeZ) / 2],
+          "#7d8986",
+        );
+        box(
+          plan,
+          [0.07, 0.1, 0.022],
+          [centerX + dx, mountY, wall + 0.009],
+          "#88938d",
+        );
+      }
+    }
   }
 }
 
@@ -483,12 +557,12 @@ function supportIndoorServices(
     [x + width * 0.32, y + 0.035, face + 0.008],
     "#53676b",
   );
-  // 穿墙后并入走廊上部的管线罩。排水从房间边墙引下，与屋面制冷管分路。
-  const drainX = x - width / 2 - 0.115;
+  // 冷凝水从房间边墙引下。
+  const drainX = x + width / 2 + 0.115;
   box(
     group,
     [0.19, 0.057, 0.06],
-    [drainX + 0.07, y - height / 2 + 0.03, wallFace + 0.088],
+    [drainX - 0.07, y - height / 2 + 0.03, wallFace + 0.088],
     "#a9b2ab",
   );
   box(
@@ -496,22 +570,6 @@ function supportIndoorServices(
     [0.052, y - height / 2 + 0.03, 0.06],
     [drainX, (y - height / 2 + 0.03) / 2, wallFace + 0.088],
     "#a9b2ab",
-  );
-  box(group, [0.15, 0.16, 0.25], [x, y, z], "#899594");
-  const shaftX = x + width / 2 + 0.16;
-  const shaftZ = buildingBack + 0.26 - room.origin[2];
-  box(group, [0.22, 0.54, 0.2], [shaftX, y + 0.21, z - 0.13], "#899594");
-  box(
-    group,
-    [0.22, 0.18, z - shaftZ],
-    [shaftX, y + 0.44, (z + shaftZ) / 2],
-    "#899594",
-  );
-  box(
-    group,
-    [shaftX - x, 0.18, 0.22],
-    [(x + shaftX) / 2, y, z - 0.13],
-    "#899594",
   );
   for (const { x: ventX, kind } of climate.vents) {
     const outsideZ = buildingBack - room.origin[2];
@@ -4524,25 +4582,6 @@ export function createCampusGeometry(
       floorConcreteFinish(),
       { ...floorFinish!, color: floorFinishColor },
     );
-    for (const climate of supportClimate) {
-      const room = campusById(climate.roomId)!;
-      const first = campusById(room.parent!)!;
-      if (scope.origin[1] < first.origin[1]) continue;
-      const base = scope.id === first.id ? 2.62 : 0;
-      const top = partOfBuilding
-        ? scope.size[1] - (upstairs ? 0.145 : 0)
-        : 2.88;
-      const x =
-        room.origin[0] + climate.indoorX + (climate.width + 0.08) / 2 + 0.12;
-      // 竖井贴走廊后墙布置，过道净宽在井前保留。
-      const z = -scope.size[2] / 2 + 0.26;
-      box(
-        plan,
-        [0.25, top - base, 0.23],
-        [x, (top + base) / 2, z],
-        "#8a9593",
-      ).name = "support-refrigerant-riser";
-    }
     const { center, width, depth } = floorPlan.corridor;
     const corridor = box(
       plan,
@@ -4765,6 +4804,15 @@ export function createCampusGeometry(
       pick.name = "floor-room-finish";
       floorSurfaceUV(pick);
       if (room) {
+        const power = createRoomPowerCabinetPreview(
+          (parent, size, position, color, metalness) =>
+            box(parent, size, position, color, { metalness: metalness ?? 0.2 }),
+        );
+        labelObstacles.push({
+          frame: group,
+          bounds: new THREE.Box3().setFromObject(power),
+        });
+        group.add(power);
         const cabinet = createCoolingCabinet(false);
         cabinet.position.fromArray(coolingAirUnit.position);
         group.add(cabinet);
@@ -4894,7 +4942,8 @@ export function createCampusGeometry(
           [doorway.x, (openingTop + wallTop) / 2, wallZ],
           interiorWallColor,
         );
-        if (area.climate)
+        if (area.climate) {
+          supportFloorPipework(group, child, scope, partOfBuilding);
           labelObstacles.push(
             supportIndoorServices(
               group,
@@ -4903,6 +4952,7 @@ export function createCampusGeometry(
               -scope.size[2] / 2,
             ),
           );
+        }
         floorDoor(group, doorway, room, floorFinish!);
         labelObstacles.push(
           floorDoorLight(

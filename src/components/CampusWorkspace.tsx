@@ -458,7 +458,7 @@ export function CampusWorkspace({
               {floorArea.climate && (
                 <p>
                   {floorArea.climate.name}
-                  与屋面室外机配对，西墙百叶接独立通风管。
+                  的两根圆管沿隔墙接屋面室外机。两条方风管分别送风、排风，通往西墙百叶。
                 </p>
               )}
               {floorArea.serviceAisle && (

@@ -244,7 +244,7 @@ const supportLayout: Partial<
   },
   "support-a-02": {
     door: { x: -5.5, width: 1.8, height: 2.56 },
-    tray: { center: [3, -6.04], width: 13.4, depth: 0.46, height: 2.4 },
+    tray: { center: [3, -5.8], width: 13.4, depth: 0.46, height: 2.4 },
     serviceAisle: { accessWidth: 1.24, frontDepth: 1.48 },
     equipment: [
       {
